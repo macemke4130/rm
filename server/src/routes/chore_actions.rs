@@ -2,17 +2,35 @@
 use crate::chores::{edit, finish, points, Chore};
 use crate::{auth::AuthUser, error::AppError, events, state::AppState};
 use axum::{extract::Path, extract::State, Json};
+use serde::Deserialize;
 
-// POST /api/chores/{id}/done  ->  { "points": 15, "next_due": "..." or null }
+#[derive(Deserialize)]
+pub struct DoneBody {
+    done_by: String, // "Mace" or "Risa": who gets the points
+}
+
+// POST /api/chores/{id}/done  { "done_by": "Risa" }  ->  { "points": 15, "next_due": ... }
+// Without a body, the chore was done by whoever is logged in.
 pub async fn done(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<i32>,
+    body: Option<Json<DoneBody>>,
 ) -> Result<Json<finish::Finished>, AppError> {
-    let finished = finish::finish(&state.pool, id, &user.name, state.timezone)
+    let done_by = body.map_or(user.name.clone(), |Json(body)| body.done_by);
+    if !matches!(done_by.as_str(), "Mace" | "Risa") {
+        return Err(AppError::BadRequest("done_by must be Mace or Risa"));
+    }
+    let finished = finish::finish(&state.pool, id, &done_by, state.timezone)
         .await?
         .ok_or(AppError::NotFound("Chore not found, or already finished"))?;
-    let message = format!("{} finished {} (+{})", user.name, finished.chore_name, finished.points);
+    // Only the other person sees alerts, so "you" means them.
+    let (name, chore, points) = (&user.name, &finished.chore_name, finished.points);
+    let message = if done_by == user.name {
+        format!("{name} finished {chore} (+{points})")
+    } else {
+        format!("{name} marked {chore} as done by you (+{points} for you)")
+    };
     events::record(&state.pool, user.id, message).await;
     Ok(Json(finished))
 }

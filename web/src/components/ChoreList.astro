@@ -25,6 +25,13 @@
         <button class="delete quiet">Delete</button>
       </span>
     </div>
+    <!-- Shown instead of .actions after tapping Finished: who gets the points? -->
+    <div class="done-by" hidden>
+      <span class="muted">Done by</span>
+      <button class="by-me">Me</button>
+      <button class="by-other"></button>
+      <button class="cancel quiet">Cancel</button>
+    </div>
   </li>
 </template>
 
@@ -47,6 +54,13 @@
   ul :global(.finish) { padding: 0.5rem 0.8rem; }
   ul :global(.small-actions) { display: flex; gap: 0.2rem; }
   ul :global(.edit), ul :global(.delete) { font-size: 0.8rem; padding: 0.1rem 0.3rem; }
+  ul :global(.done-by) {
+    display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 0.4rem;
+    position: relative; z-index: 1; font-size: 0.9rem;
+  }
+  ul :global(.done-by[hidden]), ul :global(.actions[hidden]) { display: none; }
+  ul :global(.done-by button) { padding: 0.5rem 0.8rem; }
+  ul :global(.done-by .cancel) { padding: 0.3rem 0.4rem; font-size: 0.8rem; }
   ul :global(.plus) {
     position: absolute; right: 1rem; top: 0.3rem; z-index: 2;
     font-weight: 800; color: var(--accent); animation: float-up 1s ease-out forwards;
@@ -56,12 +70,15 @@
 
 <script>
   import { api } from '../lib/api';
+  import { getName } from '../lib/auth';
   import { choresChanged, describeRepeat, dueText, groupOf, type Chore } from '../lib/chores';
   import { scheduleChoreReminders } from '../lib/reminders';
   import './chore-fire.css';
 
   const status = document.querySelector<HTMLParagraphElement>('#chores-status')!;
   const template = document.querySelector<HTMLTemplateElement>('#chore-row')!;
+  const me = getName() ?? '';
+  const other = me === 'Mace' ? 'Risa' : 'Mace';
 
   function toRow(chore: Chore): HTMLLIElement {
     const group = groupOf(chore);
@@ -71,7 +88,11 @@
     row.querySelector('.meta')!.textContent = `${describeRepeat(chore)} · ${dueText(chore, group)}`;
     row.querySelector('.notes')!.textContent = chore.notes ?? '';
     row.querySelector('.badge')!.textContent = `${chore.points} pts`;
-    row.querySelector('.finish')!.addEventListener('click', () => finish(chore, row));
+    row.querySelector('.by-other')!.textContent = other;
+    row.querySelector('.finish')!.addEventListener('click', () => askWho(row, true));
+    row.querySelector('.cancel')!.addEventListener('click', () => askWho(row, false));
+    row.querySelector('.by-me')!.addEventListener('click', () => finish(chore, row, me));
+    row.querySelector('.by-other')!.addEventListener('click', () => finish(chore, row, other));
     row.querySelector('.delete')!.addEventListener('click', () => remove(chore));
     // The form (ChoreForm.astro) listens for this and fills itself in.
     row.querySelector('.edit')!.addEventListener('click', () => {
@@ -80,11 +101,22 @@
     return row;
   }
 
-  async function finish(chore: Chore, row: HTMLLIElement) {
+  // Tapping Finished swaps the row's buttons for "Done by: Me / <other> / Cancel".
+  function askWho(row: HTMLLIElement, asking: boolean) {
+    row.querySelector<HTMLElement>('.actions')!.hidden = asking;
+    row.querySelector<HTMLElement>('.done-by')!.hidden = !asking;
+  }
+
+  // doneBy gets the points.
+  async function finish(chore: Chore, row: HTMLLIElement, doneBy: string) {
     row.querySelectorAll('button').forEach((button) => (button.disabled = true));
     try {
-      const result = await api<{ points: number }>(`/api/chores/${chore.id}/done`, { method: 'POST' });
-      const plus = Object.assign(document.createElement('span'), { className: 'plus', textContent: `+${result.points}` });
+      const result = await api<{ points: number }>(`/api/chores/${chore.id}/done`, {
+        method: 'POST',
+        body: JSON.stringify({ done_by: doneBy }),
+      });
+      const text = doneBy === me ? `+${result.points}` : `+${result.points} ${doneBy}`;
+      const plus = Object.assign(document.createElement('span'), { className: 'plus', textContent: text });
       row.append(plus);
       setTimeout(choresChanged, 900); // let the "+15" float away first
     } catch (e) {

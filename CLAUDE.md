@@ -52,7 +52,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `POST /api/shopping/got` | `{ids: [...]}` marks items bought; `got_by` comes from the login |
 | `GET /api/chores` | Unfinished chores, soonest first |
 | `POST /api/chores` | Add `{chore_name, points?, notes?, kind, ...}` where kind is `once` + `due_date`, `weekly` + `weekday` (0 = Sunday), or `hours` + `every_hours` |
-| `POST /api/chores/{id}/done` | Finish; creates the next occurrence if it repeats. Returns `{points, next_due}` |
+| `POST /api/chores/{id}/done` | Finish; optional `{done_by: "Mace"\|"Risa"}` says who gets the points (default: whoever is logged in). Creates the next occurrence if it repeats. Returns `{points, next_due}` |
 | `PUT /api/chores/{id}` | Edit an unfinished chore: same fields as adding (`once` needs no `due_date`), plus `next_due` (`YYYY-MM-DD`) |
 | `DELETE /api/chores/{id}` | Delete an unfinished chore (added by mistake) |
 | `GET /api/chores/points` | All-time points per person |
@@ -83,7 +83,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 - **Tests:** `cargo test -p server` runs `chores/schedule_tests.rs` (early/late finishes, daylight saving) and `chores/edit_tests.rs`. Add a test when changing the date maths.
 - **Old data:** the old app saved due dates as midnight *UTC*. Reading converts any due date at exactly 00:00:00 UTC to midnight at home on that date (`chores/row.rs`). It also used MySQL's zero date, read as NULL.
 - **Points** are set per chore by how annoying it is (default 10); a person's total is the sum over everything they've finished, all time. Redeeming points is planned but not built (nothing records spending yet).
-- Anyone can do any chore (no assignment).
+- Anyone can do any chore (no assignment). Tapping **Finished** asks "Done by: Me / <other person>", so you can tick off a chore the other person did and they get the points.
 - **Page:** points panel ("Your points" / the other person's), a collapsible form (`components/ChoreForm.astro`, for adding, and for editing when a chore's Edit button sends an `edit-chore` event), then Overdue (on fire: `components/chore-fire.css`, calmer with "reduce motion"), Today and Upcoming. Grouping is by day at home, in `lib/chores.ts`.
 - **Reminders** (`lib/reminders.ts`): on the phone, for the next 7 mornings at 7am, one "Chores due today" and one "🔥 N overdue chores" notification, with fixed ids (2000+day, 3000+day) so each run replaces the last. They're rescheduled when the chores page loads or changes, when notifications are turned on, and on any page load if the last run was over 30 minutes ago. Both phones get them.
 

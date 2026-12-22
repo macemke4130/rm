@@ -1,4 +1,4 @@
-# Household app
+# RM (household app)
 
 A household tracker for two people (Mace and Risa). Version one has a **shopping list** and **location sharing**. Chores, bicycle maintenance and finances come later; the Chores page exists but is empty.
 
@@ -68,9 +68,21 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 ### The Android app (`web/src-tauri/`)
 A **Tauri 2** app. In release builds it opens the Heroku site (`build.frontendDist` in `tauri.conf.json` is the Heroku URL), so **website changes reach the phones with a normal Heroku deploy**, without reinstalling. A new APK is only needed when Rust, Kotlin, plugins, permissions or Tauri config change.
 
-- `src/lib.rs` registers the plugins: `opener` (open Maps), `geolocation` (location while the app is open), and our own `background-location`.
+- `src/lib.rs` registers the plugins: `notification` (phone notifications), `opener` (open Maps), `geolocation` (location while the app is open), and our own `background-location`.
 - `capabilities/default.json` (local pages, used in dev) and `capabilities/remote.json` (the Heroku site, used in release) list exactly what pages may ask the phone to do. A new plugin command must be added to **both**.
-- `gen/android/` is the generated Android Gradle project. It's committed, and has one manual edit: release signing in `app/build.gradle.kts`. **Re-running `tauri android init` would overwrite that edit**, so re-add it if you ever regenerate.
+- The app is called **RM** on the phone (`productName` in `tauri.conf.json`, and `gen/android/app/src/main/res/values/strings.xml`, which isn't regenerated automatically). Its package ID stays `com.lucasmace.household`: changing that would make Android treat it as a different app.
+- **Icon:** a black "RM" monogram on white, drawn as shapes in `icons/source/rm-icon.svg`. After editing it, regenerate every size (including Android's adaptive icon in `gen/android/.../res/mipmap-*`) with `npm run tauri icon src-tauri/icons/source/rm-icon.svg` in `web/`, then build a new APK. Keep the letters inside the middle ~55%, because Pixels crop app icons to a circle. The website's `public/favicon.svg` is the same design with bigger letters; update it to match.
+- `gen/android/` is the generated Android Gradle project. It's committed, and has two manual edits: release signing in `app/build.gradle.kts`, and the `USE_EXACT_ALARM` permission in `app/src/main/AndroidManifest.xml`. **Re-running `tauri android init` would overwrite them**, so re-add them if you ever regenerate.
+
+### Notifications
+Tauri's notification plugin is in the app (since 0.1.1), so new notification features are **website code** and ship with a Heroku deploy, without a new APK.
+
+- `web/src/lib/notifications.ts`: `ensureNotificationPermission()`, `notifyNow(title, body)`, `notifyAt(date, title, body, id)`. Only call them when `inTauri()` is true.
+- Scheduled notifications are stored by Android, so they fire with the app closed, offline, or after a restart (the plugin re-schedules them on boot). Use a stable `id` per reminder (a 32-bit integer, e.g. the chore's database id), so rescheduling replaces it rather than duplicating it.
+- `USE_EXACT_ALARM` (app manifest) makes them fire on time; without it Android may delay them.
+- Both capability files allow the plugin's default commands plus `create-channel`, so reminders can later get their own categories (channels) in Android settings without a new APK.
+- `components/NotificationSettings.astro` (bottom of the home page, app only) turns notifications on and sends a one-minute test.
+- **Not built yet:** alerts about the other person's actions while the app is closed ("Risa added milk"). The plan is for the existing 15-minute background job to ask the server for new events and show them, with no Firebase needed. That's Kotlin, so it needs a new APK.
 
 ### Background location plugin (`web/src-tauri/plugins/background-location/`)
 Our own Tauri plugin. The Rust side (`src/lib.rs`) only registers the Kotlin code; the page calls Kotlin commands directly with `invoke("plugin:background-location|<command>")`.
@@ -122,7 +134,7 @@ This installs a separate **debug** app (`com.lucasmace.household.debug`) next to
 2. **Server:** a module `server/src/chores/` with `mod.rs` (types, validation) and `queries.rs` (SQL); handlers in `server/src/routes/chores.rs` taking `AuthUser`; routes in `routes/mod.rs`; the module declared in `main.rs`. Copy the shopping list's pattern, and keep files around 60 lines.
 3. **Website:** fill in `web/src/pages/chores.astro`, with components in `web/src/components/` and a TypeScript type matching the Rust struct. New sections get a tile in the `sections` list in `pages/index.astro`.
 4. **Deploy:** commit, then `git push heroku master`. The phones pick it up the next time the app opens; no new APK is needed unless phone features changed.
-5. **Offline reminders** (planned for chores) would be local notifications scheduled on the phone (Tauri's notification plugin), so they work without internet. That needs a new APK.
+5. **Reminders** (planned for chores): schedule them on the phone with `notifyAt()` from `lib/notifications.ts`, e.g. whenever the chores page loads, so they work offline. This is website code: no new APK needed.
 
 ## Deploying the server
 
@@ -160,9 +172,10 @@ adb install -r web/src-tauri/gen/android/app/build/outputs/apk/universal/release
 4. If Google Play Protect warns that the app is unknown, tap **More details → Install anyway**. It's only unknown because it isn't from the Play Store.
 
 ### After the first install, on each phone
-1. Open **Household** and log in with your usual email and password.
+1. Open **RM** and log in with your usual email and password.
 2. Go to **Where are we** and turn on **Share my location in the background**. Allow location when asked.
 3. Tap **Open settings** → **Permissions** → **Location** → **Allow all the time**, then return to the app.
+4. On the home page, under **Notifications**, tap **Turn on notifications** and allow them. **Send a test in 1 minute** checks they work; close the app and wait for it.
 
 Updates installed over the old version keep the login and settings.
 
@@ -173,4 +186,5 @@ Updates installed over the old version keep the login and settings.
 - **Login gives 400 in `tauri android dev`:** requests are going to the relative `/api` from `tauri.localhost`; the dev command must set `PUBLIC_API_URL` (see `beforeDevCommand` in `tauri.conf.json`).
 - **"failed to connect to websocket" in the dev terminal:** live reload can't reach the Mac. Check the phone is on the same Wi-Fi and macOS allowed `node` to accept connections.
 - **A plugin call fails with a permissions error:** the command is missing from `capabilities/default.json` or `remote.json` (or from the plugin's `permissions/default.toml`).
+- **Notifications don't appear:** check Android Settings → Apps → RM → Notifications is on. After "Don't allow", Android won't ask again; it has to be turned on there.
 - **Background location never updates:** check the toggle says "On", location is set to "Allow all the time", and `adb logcat -s BackgroundLocation`. Android may hold jobs back for a while on a phone that's idle or low on battery.

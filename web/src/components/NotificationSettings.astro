@@ -1,0 +1,55 @@
+---
+// Turn notifications on, and check they work. Only shown inside the Android app.
+---
+
+<section id="notifications" hidden>
+  <h2>Notifications</h2>
+  <p id="notifications-status" class="muted"></p>
+  <div class="buttons">
+    <button id="notifications-enable">Turn on notifications</button>
+    <button id="notifications-test" class="quiet">Send a test in 1 minute</button>
+  </div>
+</section>
+
+<style>
+  section { margin-top: 1.5rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  p { margin: 0.35rem 0 0.6rem; font-size: 0.9rem; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  #notifications-test { color: var(--accent); }
+</style>
+
+<script>
+  import { inTauri } from '../lib/tauri';
+  import * as notifications from '../lib/notifications';
+
+  const section = document.querySelector<HTMLElement>('#notifications')!;
+  const status = document.querySelector<HTMLParagraphElement>('#notifications-status')!;
+  const enableButton = document.querySelector<HTMLButtonElement>('#notifications-enable')!;
+  const testButton = document.querySelector<HTMLButtonElement>('#notifications-test')!;
+
+  function show(allowed: boolean) {
+    enableButton.hidden = allowed;
+    testButton.hidden = !allowed;
+    status.textContent = allowed
+      ? 'On. Try a test, then close the app: it should still arrive.'
+      : 'Off. Turn on to get reminders.';
+  }
+
+  enableButton.addEventListener('click', async () => {
+    const allowed = await notifications.ensureNotificationPermission();
+    show(allowed);
+    // Android won't ask again after "Don't allow"; it has to be changed in Settings.
+    if (!allowed) status.textContent = 'Not allowed. Change it in Android Settings → Apps → RM → Notifications.';
+  });
+
+  testButton.addEventListener('click', () => {
+    notifications.notifyAt(new Date(Date.now() + 60_000), 'RM', 'Test notification: it works!');
+    status.textContent = 'Test scheduled for one minute from now.';
+  });
+
+  if (inTauri()) {
+    section.hidden = false;
+    notifications.notificationsAllowed().then(show);
+  }
+</script>

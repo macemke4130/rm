@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- RM monogram: the app icon. (public/favicon.svg is the same design, larger.)
+       Regenerate the app icons after editing: cd web && npm run tauri icon src-tauri/icons/source/rm-icon.svg
+       Letters are drawn as shapes (not text) so they look the same without any font installed,
+       and fit inside the circle Android crops app icons to (Pixels use a circle).
+       Drawn on a 790 x 400 grid, then scaled and centred. -->
+  <rect width="1024" height="1024" fill="#ffffff"/>
+  <g fill="#000000" transform="translate(251 380) scale(0.66)">
+    <!-- R: stem, bowl with its counter (hole), diagonal leg -->
+    <rect x="0" y="0" width="100" height="400"/>
+    <path fill-rule="evenodd" d="M0 0 H160 A135 135 0 0 1 160 270 H0 Z M100 100 H160 A35 35 0 0 1 160 170 H100 Z"/>
+    <polygon points="135,230 240,230 310,400 200,400"/>
+    <!-- M: two stems, and diagonals from the outer top corners, meeting in a point on the baseline -->
+    <rect x="350" y="0" width="95" height="400"/>
+    <rect x="695" y="0" width="95" height="400"/>
+    <polygon points="350,0 460,0 570,200 680,0 790,0 570,400"/>
+  </g>
+</svg>

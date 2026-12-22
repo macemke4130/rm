@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets scheduled notifications (e.g. chore reminders) fire on time instead of
+         being delayed by Android's battery saving. Granted automatically; Google only
+         restricts it for Play Store apps, and this app is sideloaded. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

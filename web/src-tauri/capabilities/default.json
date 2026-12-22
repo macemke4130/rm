@@ -11,6 +11,8 @@
     "geolocation:allow-request-permissions",
     "geolocation:allow-get-current-position",
     "opener:default",
-    "background-location:default"
+    "background-location:default",
+    "notification:default",
+    "notification:allow-create-channel"
   ]
 }

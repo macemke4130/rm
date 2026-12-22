@@ -1,0 +1,36 @@
+// Entry point: load settings, connect to the database, start the web server.
+mod auth;
+mod config;
+mod db;
+mod error;
+mod routes;
+mod shopping;
+mod state;
+mod users;
+
+use state::AppState;
+
+#[tokio::main]
+async fn main() {
+    // Reads .env into environment variables (does nothing on Heroku, which sets them itself).
+    dotenvy::dotenv().ok();
+
+    let config = config::Config::from_env();
+    let pool = db::connect(&config.database_url);
+    db::migrate(&pool).await;
+
+    let state = AppState {
+        pool,
+        jwt_secret: config.jwt_secret.into(),
+    };
+
+    let address = format!("0.0.0.0:{}", config.port);
+    let listener = tokio::net::TcpListener::bind(&address)
+        .await
+        .expect("could not bind port");
+
+    println!("Listening on http://localhost:{}", config.port);
+    axum::serve(listener, routes::router(state))
+        .await
+        .expect("server stopped unexpectedly");
+}

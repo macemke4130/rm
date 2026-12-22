@@ -1,0 +1,27 @@
+// Settings read from environment variables.
+use std::env;
+
+pub struct Config {
+    pub database_url: String,
+    pub jwt_secret: String,
+    pub port: u16,
+}
+
+impl Config {
+    pub fn from_env() -> Self {
+        // Locally we use DATABASE_URL from .env; Heroku's JawsDB add-on sets JAWSDB_URL.
+        let database_url = env::var("DATABASE_URL")
+            .or_else(|_| env::var("JAWSDB_URL"))
+            .expect("set DATABASE_URL (see .env.example)");
+
+        let jwt_secret = env::var("JWT_SECRET").expect("set JWT_SECRET (see .env.example)");
+
+        // Heroku tells us which port to use through PORT.
+        let port = env::var("PORT")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(3000);
+
+        Self { database_url, jwt_secret, port }
+    }
+}

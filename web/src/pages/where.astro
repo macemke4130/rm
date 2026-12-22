@@ -1,0 +1,92 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PageHeader from '../components/PageHeader.astro';
+---
+
+<Layout title="Where are we">
+  <PageHeader title="Where are we" />
+  <button id="share">Share my location now</button>
+  <p id="status" class="muted" role="status"></p>
+  <ul id="people"></ul>
+
+  <template id="person-row">
+    <li>
+      <span class="text">
+        <span class="name"></span>
+        <span class="when muted"></span>
+      </span>
+      <button class="map quiet">Open in Maps</button>
+    </li>
+  </template>
+</Layout>
+
+<style>
+  #share { width: 100%; }
+  #status:empty { display: none; }
+  ul { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+  ul :global(li) {
+    display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+    padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem;
+  }
+  ul :global(.text) { display: grid; gap: 0.15rem; }
+  ul :global(.name) { font-weight: 600; }
+  ul :global(.when) { font-size: 0.85rem; }
+  ul :global(.map) { color: var(--accent); }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+  import { getToken } from '../lib/auth';
+  import { shareLocationNow } from '../lib/location';
+  import { openExternal } from '../lib/tauri';
+  import { timeAgo } from '../lib/time';
+
+  interface LatestLocation {
+    name: string;
+    latitude: number;
+    longitude: number;
+    accuracy_m: number | null;
+    recorded_at: string;
+  }
+
+  const status = document.querySelector<HTMLParagraphElement>('#status')!;
+  const people = document.querySelector<HTMLUListElement>('#people')!;
+  const template = document.querySelector<HTMLTemplateElement>('#person-row')!;
+  const shareButton = document.querySelector<HTMLButtonElement>('#share')!;
+
+  function toRow(person: LatestLocation): HTMLLIElement {
+    const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+    const accuracy = person.accuracy_m ? ` · within ${Math.round(person.accuracy_m)} m` : '';
+    row.querySelector('.name')!.textContent = person.name;
+    row.querySelector('.when')!.textContent = timeAgo(person.recorded_at) + accuracy;
+    const mapUrl = `https://www.google.com/maps/search/?api=1&query=${person.latitude},${person.longitude}`;
+    row.querySelector('.map')!.addEventListener('click', () => openExternal(mapUrl));
+    return row;
+  }
+
+  async function load() {
+    try {
+      const latest = await api<LatestLocation[]>('/api/locations');
+      people.replaceChildren(...latest.map(toRow));
+      if (!latest.length) status.textContent = 'Nobody has shared a location yet.';
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+  }
+
+  shareButton.addEventListener('click', async () => {
+    shareButton.disabled = true;
+    status.textContent = 'Finding your location…';
+    try {
+      await shareLocationNow();
+      status.textContent = '';
+      await load();
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    } finally {
+      shareButton.disabled = false;
+    }
+  });
+
+  if (getToken()) load();
+</script>

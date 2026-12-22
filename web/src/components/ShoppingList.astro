@@ -36,7 +36,7 @@
 
 <script>
   import { api } from '../lib/api';
-  import { requireLogin } from '../lib/auth';
+  import { getToken } from '../lib/auth';
   import type { ShoppingItem } from '../lib/types';
 
   const status = document.querySelector<HTMLParagraphElement>('#status')!;
@@ -93,5 +93,6 @@
 
   list.addEventListener('change', updateButton);
   document.addEventListener('item-added', load);
-  if (requireLogin()) load();
+  // The layout sends logged-out visitors to /login; only load if logged in.
+  if (getToken()) load();
 </script>

@@ -6,6 +6,7 @@ pub struct Config {
     pub jwt_secret: String,
     pub port: u16,
     pub web_dir: String,
+    pub allowed_origins: Vec<String>,
 }
 
 impl Config {
@@ -26,6 +27,13 @@ impl Config {
         // The built Astro site (`npm run build` in web/). Relative to where the server starts.
         let web_dir = env::var("WEB_DIR").unwrap_or_else(|_| "web/dist".to_string());
 
-        Self { database_url, jwt_secret, port, web_dir }
+        // Comma-separated pages allowed to call the API from another address (see cors.rs).
+        let allowed_origins = env::var("ALLOWED_ORIGINS")
+            .unwrap_or_else(|_| "http://tauri.localhost".to_string())
+            .split(',')
+            .map(|origin| origin.trim().to_string())
+            .collect();
+
+        Self { database_url, jwt_secret, port, web_dir, allowed_origins }
     }
 }

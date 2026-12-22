@@ -1,9 +1,11 @@
 ---
 // Shared page shell: <head>, base styles, centred column sized for phones.
+// Every page needs a login unless it passes requireAuth={false} (the login page).
 interface Props {
   title: string;
+  requireAuth?: boolean;
 }
-const { title } = Astro.props;
+const { title, requireAuth = true } = Astro.props;
 ---
 
 <html lang="en">
@@ -13,10 +15,16 @@ const { title } = Astro.props;
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
   </head>
-  <body>
+  <body data-require-auth={String(requireAuth)}>
     <main><slot /></main>
   </body>
 </html>
+
+<script>
+  import { requireLogin } from '../lib/auth';
+
+  if (document.body.dataset.requireAuth === 'true') requireLogin();
+</script>
 
 <style is:global>
   :root {
@@ -68,6 +76,7 @@ const { title } = Astro.props;
   }
   button:disabled { opacity: 0.6; cursor: wait; }
   button.quiet { background: transparent; color: var(--muted); padding: 0.4rem 0.6rem; }
+  a { color: var(--accent); }
   .error { color: var(--danger); }
   .muted { color: var(--muted); }
 </style>

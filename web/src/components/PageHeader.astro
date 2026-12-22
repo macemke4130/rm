@@ -1,0 +1,17 @@
+---
+// Page title with a link back to the home grid.
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+---
+
+<header>
+  <a href="/" class="back">‹ Home</a>
+  <h1>{title}</h1>
+</header>
+
+<style>
+  header { margin-bottom: 1rem; }
+  .back { display: inline-block; padding: 0.4rem 0; text-decoration: none; font-weight: 600; }
+</style>

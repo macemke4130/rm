@@ -9,13 +9,18 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "tauri": "tauri"
   },
   "dependencies": {
+    "@tauri-apps/plugin-geolocation": "^2.5.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "astro": "^7.5.2"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
     "typescript": "^6.0.3"
   }
 }

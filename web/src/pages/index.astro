@@ -1,20 +1,48 @@
 ---
+// Home: a grid of buttons, one per part of the app.
 import Layout from '../layouts/Layout.astro';
-import AddItem from '../components/AddItem.astro';
-import ShoppingList from '../components/ShoppingList.astro';
+
+const sections = [
+  { href: '/shopping/', label: 'Shopping', icon: '🛒' },
+  { href: '/chores/', label: 'Chores', icon: '🧹' },
+  { href: '/where/', label: 'Where are we', icon: '📍' },
+];
 ---
 
-<Layout title="Shopping">
+<Layout title="Household">
   <header>
-    <h1>Shopping</h1>
+    <h1>Household</h1>
     <span class="muted"><span id="who"></span> <button id="logout" class="quiet">Log out</button></span>
   </header>
-  <AddItem />
-  <ShoppingList />
+
+  <nav class="grid">
+    {sections.map((section) => (
+      <a href={section.href} class="tile">
+        <span class="icon" aria-hidden="true">{section.icon}</span>
+        {section.label}
+      </a>
+    ))}
+  </nav>
 </Layout>
 
 <style>
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .tile {
+    display: grid;
+    place-items: center;
+    gap: 0.4rem;
+    aspect-ratio: 1;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
+    text-align: center;
+  }
+  .tile:active { background: var(--line); }
+  .icon { font-size: 2.4rem; }
 </style>
 
 <script>

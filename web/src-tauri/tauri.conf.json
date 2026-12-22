@@ -1,0 +1,40 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Household",
+  "version": "0.1.0",
+  "identifier": "com.lucasmace.household",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:4321",
+    "beforeDevCommand": "PUBLIC_API_URL=http://${TAURI_DEV_HOST:-localhost}:3000 npm run dev -- --host",
+    "beforeBuildCommand": "PUBLIC_API_URL=https://rm-app-eeb931f0755b.herokuapp.com npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Household",
+        "width": 800,
+        "height": 600,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "android": {
+      "debugApplicationIdSuffix": ".debug"
+    }
+  }
+}

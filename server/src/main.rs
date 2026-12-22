@@ -1,8 +1,10 @@
 // Entry point: load settings, connect to the database, start the web server.
 mod auth;
 mod config;
+mod cors;
 mod db;
 mod error;
+mod locations;
 mod routes;
 mod shopping;
 mod state;
@@ -21,7 +23,8 @@ async fn main() {
 
     let state = AppState {
         pool,
-        jwt_secret: config.jwt_secret.into(),
+        // as_str() copies the text, so `config` stays whole for routes::router below.
+        jwt_secret: config.jwt_secret.as_str().into(),
     };
 
     let address = format!("0.0.0.0:{}", config.port);
@@ -30,7 +33,7 @@ async fn main() {
         .expect("could not bind port");
 
     println!("Listening on http://localhost:{}", config.port);
-    axum::serve(listener, routes::router(state, &config.web_dir))
+    axum::serve(listener, routes::router(state, &config))
         .await
         .expect("server stopped unexpectedly");
 }

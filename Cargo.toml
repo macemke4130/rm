@@ -1,3 +1,5 @@
 [workspace]
 members = ["server"]
+# The Tauri app is its own Cargo project, so Heroku can build the server without it.
+exclude = ["web/src-tauri"]
 resolver = "2"

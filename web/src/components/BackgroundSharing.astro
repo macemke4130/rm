@@ -1,0 +1,78 @@
+---
+// Switch for sharing location every ~15 minutes, even with the app closed.
+// Only shown inside the Android app (browsers can't do background location).
+---
+
+<section id="background" hidden>
+  <label class="switch">
+    <input type="checkbox" id="background-toggle" />
+    Share my location in the background
+  </label>
+  <p id="background-note" class="muted"></p>
+  <button id="background-settings" class="quiet" hidden>Open settings</button>
+</section>
+
+<style>
+  section { margin-top: 1rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  .switch { display: flex; align-items: center; gap: 0.7rem; font-weight: 600; }
+  .switch input { width: 1.3rem; height: 1.3rem; flex: none; }
+  #background-note { margin: 0.5rem 0 0; font-size: 0.9rem; }
+  #background-note:empty { display: none; }
+  #background-settings { color: var(--accent); padding-left: 0; }
+</style>
+
+<script>
+  import { inTauri } from '../lib/tauri';
+  import { shareLocationNow } from '../lib/location';
+  import * as background from '../lib/background';
+
+  const section = document.querySelector<HTMLElement>('#background')!;
+  const toggle = document.querySelector<HTMLInputElement>('#background-toggle')!;
+  const note = document.querySelector<HTMLParagraphElement>('#background-note')!;
+  const settingsButton = document.querySelector<HTMLButtonElement>('#background-settings')!;
+
+  function show(status: background.BackgroundStatus) {
+    toggle.checked = status.enabled;
+    const needsPermission = status.enabled && !status.allTheTime;
+    settingsButton.hidden = !needsPermission;
+    note.textContent = !status.enabled
+      ? ''
+      : needsPermission
+        ? 'Almost there: in Settings, open Permissions → Location and choose "Allow all the time".'
+        : 'On. Your location updates about every 15 minutes, even when the app is closed.';
+  }
+
+  async function refresh() {
+    let status = await background.backgroundStatus();
+    // Fully set up: calling start again keeps the 15-minute schedule and also sends
+    // one report now (e.g. right after "Allow all the time" was chosen in Settings).
+    if (status.enabled && status.allTheTime) status = await background.startBackgroundSharing();
+    show(status);
+  }
+
+  toggle.addEventListener('change', async () => {
+    toggle.disabled = true;
+    try {
+      // Turning on: first get the normal "while using the app" permission
+      // (Android requires that before "all the time"), which also shares once now.
+      if (toggle.checked) await shareLocationNow();
+      show(toggle.checked ? await background.startBackgroundSharing() : await background.stopBackgroundSharing());
+    } catch (e) {
+      toggle.checked = false;
+      note.textContent = (e as Error).message;
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+
+  settingsButton.addEventListener('click', () => background.openAppSettings());
+  // Coming back from Android Settings: the permission may have changed.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refresh();
+  });
+
+  if (inTauri()) {
+    section.hidden = false;
+    refresh();
+  }
+</script>

@@ -13,6 +13,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-geolocation": "^2.5.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "astro": "^7.5.2"

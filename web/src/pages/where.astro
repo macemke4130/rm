@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import PageHeader from '../components/PageHeader.astro';
+import BackgroundSharing from '../components/BackgroundSharing.astro';
 ---
 
 <Layout title="Where are we">
@@ -8,6 +9,7 @@ import PageHeader from '../components/PageHeader.astro';
   <button id="share">Share my location now</button>
   <p id="status" class="muted" role="status"></p>
   <ul id="people"></ul>
+  <BackgroundSharing />
 
   <template id="person-row">
     <li>

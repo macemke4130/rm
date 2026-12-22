@@ -10,6 +10,7 @@
     "geolocation:allow-check-permissions",
     "geolocation:allow-request-permissions",
     "geolocation:allow-get-current-position",
-    "opener:default"
+    "opener:default",
+    "background-location:default"
   ]
 }

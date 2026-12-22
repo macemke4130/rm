@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the reset command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reset",
+          "markdownDescription": "Enables the reset command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reset command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reset",
+          "markdownDescription": "Denies the reset command without any pre-configured scope."
+        },
+        {
           "description": "Enables the settings command without any pre-configured scope.",
           "type": "string",
           "const": "allow-settings",
@@ -343,10 +355,22 @@
           "markdownDescription": "Denies the stop command without any pre-configured scope."
         },
         {
-          "description": "Lets the app start, stop and check background location sharing.\n#### This default permission set includes:\n\n- `allow-start`\n- `allow-stop`\n- `allow-status`\n- `allow-settings`",
+          "description": "Enables the watch command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-watch",
+          "markdownDescription": "Enables the watch command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the watch command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-watch",
+          "markdownDescription": "Denies the watch command without any pre-configured scope."
+        },
+        {
+          "description": "Lets the app turn background location sharing and activity alerts on and off, and check them.\n#### This default permission set includes:\n\n- `allow-start`\n- `allow-stop`\n- `allow-status`\n- `allow-settings`\n- `allow-watch`\n- `allow-reset`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Lets the app start, stop and check background location sharing.\n#### This default permission set includes:\n\n- `allow-start`\n- `allow-stop`\n- `allow-status`\n- `allow-settings`"
+          "markdownDescription": "Lets the app turn background location sharing and activity alerts on and off, and check them.\n#### This default permission set includes:\n\n- `allow-start`\n- `allow-stop`\n- `allow-status`\n- `allow-settings`\n- `allow-watch`\n- `allow-reset`"
         }
       ]
     }

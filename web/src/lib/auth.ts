@@ -11,10 +11,10 @@ export function saveLogin(token: string, name: string) {
 }
 
 export async function logout() {
-  // In the app, also stop background sharing: it would keep using this login.
+  // In the app, also stop background sharing and alerts: they would keep using this login.
   if ('__TAURI_INTERNALS__' in window) {
-    const { stopBackgroundSharing } = await import('./background');
-    await stopBackgroundSharing().catch(() => {});
+    const { resetBackground } = await import('./background');
+    await resetBackground().catch(() => {});
   }
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(NAME_KEY);

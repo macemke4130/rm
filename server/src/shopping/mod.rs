@@ -1,4 +1,5 @@
 // The shopping list: data types here, database queries in queries.rs.
+pub mod got;
 pub mod queries;
 
 use chrono::{DateTime, Utc};

@@ -58,6 +58,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `GET /api/chores/points` | All-time points per person |
 | `POST /api/location` | `{latitude, longitude, accuracy_m?}`; also deletes that person's reports older than 24 h |
 | `GET /api/locations` | Newest report per person |
+| `GET /api/events?after=<id>` | `{latest_id, events: [{id, message}]}`: what the *other* person did after event `id` (at most 20). Without `after`, only `latest_id` |
 
 ### The website (`web/`)
 **Astro**, built as static files (`npm run build` → `web/dist`). Data loads in the browser with `fetch`; there is no server-side rendering.
@@ -69,6 +70,8 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 - `lib/tauri.ts`: `inTauri()` tells the app from a browser; `openExternal()` opens links outside the app.
 - `lib/location.ts`: gets the position (Tauri plugin in the app, browser API on laptops) and posts it.
 - `lib/background.ts`: calls the background-location plugin.
+- `lib/activity.ts`: `ensureActivityAlerts()` switches on activity alerts in the background job (see Notifications).
+- `layouts/Layout.astro` runs two phone tasks on every logged-in page load: `refreshRemindersIfStale()` and `ensureActivityAlerts()`. Both do nothing in a browser.
 - Item text is always set with `textContent`, never `innerHTML`.
 
 ### Chores
@@ -101,18 +104,26 @@ Tauri's notification plugin is in the app (since 0.1.1), so new notification fea
 - `USE_EXACT_ALARM` (app manifest) makes them fire on time; without it Android may delay them.
 - Both capability files allow the plugin's default commands plus `create-channel`, so reminders can later get their own categories (channels) in Android settings without a new APK.
 - `components/NotificationSettings.astro` (on the Settings page) turns notifications on and sends a one-minute test. In a browser it just says notifications are in the phone app.
-- **Not built yet:** alerts about the other person's actions while the app is closed ("Risa added milk"). The plan is for the existing 15-minute background job to ask the server for new events and show them, with no Firebase needed. That's Kotlin, so it needs a new APK.
+- **Activity alerts** ("Risa added Milk to the shopping list", "Mace finished Take out trash (+15)") tell each person what the other did, even with the app closed. No Firebase is needed:
+  1. The server records an event when someone adds a shopping item, marks items bought, adds a chore or finishes one (`events::record` in those handlers, `server/src/events/`). Recording is best effort: if it fails, the action still succeeds.
+  2. The plugin's 15-minute background job asks `GET /api/events?after=<last seen>` and shows each event as a notification (`ActivityAlerts.kt`, `Notifier.kt`), with id 100000 + event id, in its own **Household activity** channel. A phone's first check only records where things stand, so it doesn't announce old history.
+  3. They're switched on by `ensureActivityAlerts()` once notifications are allowed (Settings page, or any page load), and off by logging out.
+  - **They arrive up to ~15 minutes late,** like background location. Actions in the old /rm app don't create events.
+  - **To announce a new kind of action,** call `events::record(&state.pool, user.id, message).await` in its handler. That's server code only: no new APK.
 
 ### Background location plugin (`web/src-tauri/plugins/background-location/`)
 Our own Tauri plugin. The Rust side (`src/lib.rs`) only registers the Kotlin code; the page calls Kotlin commands directly with `invoke("plugin:background-location|<command>")`.
 
-- `BackgroundLocationPlugin.kt`: commands `start` (saves token and server address, schedules the job), `stop`, `status` (`{enabled, allTheTime}`), `settings` (opens the app's Android settings page).
-- `Schedule.kt`: Android **WorkManager** runs `LocationWorker` every 15 minutes (Android's minimum) when online, plus once immediately. The schedule survives app closes and reboots.
-- `LocationWorker.kt`: reads the location in battery-saving mode (Google's fused provider) and POSTs it to `/api/location` with the saved token.
-- `Prefs.kt`: token and server address in app-private SharedPreferences. The job runs without the web page, so it can't use the page's login.
+Despite the name, it now runs both background tasks: location sharing and activity alerts. Each has its own switch.
+
+- `BackgroundLocationPlugin.kt`: commands `start` / `stop` (location sharing on/off), `watch` (activity alerts on), `reset` (logging out: everything off, login forgotten), `status` (`{enabled, allTheTime, alerts}`, where `enabled` means location sharing), `settings` (opens the app's Android settings page). `start` and `watch` take `{token, apiUrl}`.
+- `Schedule.kt`: Android **WorkManager** runs `BackgroundWorker` every 15 minutes (Android's minimum) when online, while either switch is on, and cancels it when both are off. The schedule survives app closes and reboots.
+- `BackgroundWorker.kt`: runs `LocationReport.kt` (reads the location in battery-saving mode with Google's fused provider and POSTs it to `/api/location`) and `ActivityAlerts.kt` (see Notifications), whichever are switched on.
+- `Http.kt`: a small HTTP helper. `Notifier.kt` shows an alert; its status-bar icon is `res/drawable/ic_stat_household_activity.xml` (the RM shapes).
+- `Prefs.kt`: token, server address, both switches and the last event seen, in app-private SharedPreferences. The job runs without the web page, so it can't use the page's login.
 - `Permissions.kt`: checks location permissions. Background reports need **"Allow all the time"**, which Android only offers in Settings, not as a pop-up.
 - There is **no permanent notification**. Android may delay the job when the battery is low or the phone has been idle.
-- Logging out of the app stops background sharing.
+- Logging out of the app stops background sharing and alerts.
 - New commands must also be listed in `build.rs` and `permissions/default.toml`.
 
 ## Database
@@ -123,6 +134,7 @@ The JawsDB MySQL database is shared with the old Express app, which is still liv
 - `users`: `email_address`, `password` (plain text, for the old app), `password_hash` (argon2), `display_name` (`ENUM('Risa','Mace')`). Account 1 is Mace, account 3 is Risa, and account 2 is an old test account with no `display_name`, so it can't log in here.
 - `shopping_list`: `added_by` and `got_by` are `ENUM('Risa','Mace')`. `date_complete` defaults to MySQL's "zero date" `0000-00-00 00:00:00`, which Rust's date types reject: don't select it without handling it (e.g. `NULLIF`).
 - `locations`: one row per report; only the last 24 hours per person are kept.
+- `events`: activity alerts (`user_id`, `message`, `created_at`); rows older than 7 days are deleted when new ones are added.
 - ENUM columns are selected with `CAST(col AS CHAR)` so they map to a Rust `String`.
 - **JawsDB's free plan is limited to 5 MB**, so avoid tables that grow without limit.
 
@@ -207,4 +219,5 @@ Updates installed over the old version keep the login and settings.
 - **"failed to connect to websocket" in the dev terminal:** live reload can't reach the Mac. Check the phone is on the same Wi-Fi and macOS allowed `node` to accept connections.
 - **A plugin call fails with a permissions error:** the command is missing from `capabilities/default.json` or `remote.json` (or from the plugin's `permissions/default.toml`).
 - **Notifications don't appear:** check Android Settings → Apps → RM → Notifications is on. After "Don't allow", Android won't ask again; it has to be turned on there.
+- **No activity alerts:** they need the new APK, notifications allowed, and the other person to have done something in the new app; then wait up to 15 minutes. `adb logcat -s BackgroundLocation` shows "Events check: N new". Check Android Settings → Apps → RM → Notifications → Household activity is on.
 - **Background location never updates:** check the toggle says "On", location is set to "Allow all the time", and `adb logcat -s BackgroundLocation`. Android may hold jobs back for a while on a phone that's idle or low on battery.

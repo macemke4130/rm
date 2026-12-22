@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small status-bar icon for activity alerts: the RM monogram from
+     icons/source/rm-icon.svg. Android draws it as a white silhouette, so only its shape matters. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="830"
+    android:viewportHeight="830">
+    <group android:translateX="20" android:translateY="215">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M0,0 H100 V400 H0 Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M0,0 H160 A135,135 0 0,1 160,270 H0 Z M100,100 H160 A35,35 0 0,1 160,170 H100 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M135,230 L240,230 L310,400 L200,400 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M350,0 H445 V400 H350 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M695,0 H790 V400 H695 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M350,0 L460,0 L570,200 L680,0 L790,0 L570,400 Z" />
+    </group>
+</vector>

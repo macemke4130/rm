@@ -1,6 +1,6 @@
 // Chore list endpoints: list, add, delete. All require a login.
 use crate::chores::{new_chore::NewChore, queries, Chore};
-use crate::{auth::AuthUser, error::AppError, state::AppState};
+use crate::{auth::AuthUser, error::AppError, events, state::AppState};
 use axum::{extract::Path, extract::State, http::StatusCode, Json};
 use chrono::Utc;
 
@@ -28,6 +28,8 @@ pub async fn add(
         added_by: user.name.clone(),
     };
     let id = queries::insert(&state.pool, &chore, due, &user.name).await?;
+    let message = format!("{} added a chore: {}", user.name, chore.chore_name);
+    events::record(&state.pool, user.id, message).await;
     Ok(Json(queries::find(&state.pool, id, state.timezone).await?))
 }
 

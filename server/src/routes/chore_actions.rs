@@ -1,6 +1,6 @@
 // Finishing and editing chores, and points totals. All require a login.
 use crate::chores::{edit, finish, points, Chore};
-use crate::{auth::AuthUser, error::AppError, state::AppState};
+use crate::{auth::AuthUser, error::AppError, events, state::AppState};
 use axum::{extract::Path, extract::State, Json};
 
 // POST /api/chores/{id}/done  ->  { "points": 15, "next_due": "..." or null }
@@ -9,10 +9,12 @@ pub async fn done(
     user: AuthUser,
     Path(id): Path<i32>,
 ) -> Result<Json<finish::Finished>, AppError> {
-    finish::finish(&state.pool, id, &user.name, state.timezone)
+    let finished = finish::finish(&state.pool, id, &user.name, state.timezone)
         .await?
-        .map(Json)
-        .ok_or(AppError::NotFound("Chore not found, or already finished"))
+        .ok_or(AppError::NotFound("Chore not found, or already finished"))?;
+    let message = format!("{} finished {} (+{})", user.name, finished.chore_name, finished.points);
+    events::record(&state.pool, user.id, message).await;
+    Ok(Json(finished))
 }
 
 // PUT /api/chores/{id}  { ...same fields as adding..., "next_due": "2027-01-13" }

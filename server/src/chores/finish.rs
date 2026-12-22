@@ -8,6 +8,7 @@ use sqlx::MySqlPool;
 
 #[derive(Serialize)]
 pub struct Finished {
+    pub chore_name: String,
     pub points: i16,
     pub next_due: Option<DateTime<Utc>>,
 }
@@ -38,5 +39,5 @@ pub async fn finish(pool: &MySqlPool, id: i32, done_by: &str, tz: Tz) -> sqlx::R
     }
 
     tx.commit().await?;
-    Ok(Some(Finished { points: chore.points, next_due }))
+    Ok(Some(Finished { chore_name: chore.chore_name, points: chore.points, next_due }))
 }

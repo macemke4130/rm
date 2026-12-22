@@ -1,6 +1,6 @@
 ## Default Permission
 
-Lets the app start, stop and check background location sharing.
+Lets the app turn background location sharing and activity alerts on and off, and check them.
 
 #### This default permission set includes the following:
 
@@ -8,6 +8,8 @@ Lets the app start, stop and check background location sharing.
 - `allow-stop`
 - `allow-status`
 - `allow-settings`
+- `allow-watch`
+- `allow-reset`
 
 ## Permission Table
 
@@ -17,6 +19,32 @@ Lets the app start, stop and check background location sharing.
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`background-location:allow-reset`
+
+</td>
+<td>
+
+Enables the reset command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`background-location:deny-reset`
+
+</td>
+<td>
+
+Denies the reset command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -118,6 +146,32 @@ Enables the stop command without any pre-configured scope.
 <td>
 
 Denies the stop command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`background-location:allow-watch`
+
+</td>
+<td>
+
+Enables the watch command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`background-location:deny-watch`
+
+</td>
+<td>
+
+Denies the watch command without any pre-configured scope.
 
 </td>
 </tr>

@@ -1,6 +1,6 @@
 // Database queries for the shopping_list table.
 use super::{NewItem, ShoppingItem};
-use sqlx::{MySqlPool, QueryBuilder};
+use sqlx::MySqlPool;
 
 // CAST turns the ENUM column into plain text so it maps onto a Rust String.
 const SELECT_ITEM: &str = "SELECT id, item_name, quantity, notes, priority,
@@ -28,19 +28,4 @@ pub async fn add(pool: &MySqlPool, item: &NewItem, added_by: &str) -> sqlx::Resu
 
     let sql = format!("{SELECT_ITEM} WHERE id = ?");
     sqlx::query_as(&sql).bind(result.last_insert_id()).fetch_one(pool).await
-}
-
-/// Marks items as bought. Returns how many were changed.
-pub async fn mark_got(pool: &MySqlPool, ids: &[i32], got_by: &str) -> sqlx::Result<u64> {
-    // sqlx can't bind a list to "IN (?)", so QueryBuilder adds one "?" per id.
-    let mut query = QueryBuilder::new("UPDATE shopping_list SET got_by = ");
-    query.push_bind(got_by);
-    query.push(", date_complete = NOW() WHERE got_by IS NULL AND id IN (");
-    let mut list = query.separated(", ");
-    for id in ids {
-        list.push_bind(id);
-    }
-    list.push_unseparated(")");
-
-    Ok(query.build().execute(pool).await?.rows_affected())
 }

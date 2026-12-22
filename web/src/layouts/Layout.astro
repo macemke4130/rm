@@ -24,8 +24,15 @@ const { title, requireAuth = true } = Astro.props;
 
 <script>
   import { requireLogin } from "../lib/auth";
+  import { ensureActivityAlerts } from "../lib/activity";
+  import { refreshRemindersIfStale } from "../lib/reminders";
 
-  if (document.body.dataset.requireAuth === "true") requireLogin();
+  if (document.body.dataset.requireAuth === "true" && requireLogin()) {
+    // On the phone: keep the 7am chore reminders current, and make sure the background
+    // job is checking for the other person's activity. Both do nothing in a browser.
+    refreshRemindersIfStale();
+    ensureActivityAlerts().catch(() => {});
+  }
 </script>
 
 <style is:global>

@@ -5,6 +5,7 @@ mod config;
 mod cors;
 mod db;
 mod error;
+mod events;
 mod locations;
 mod routes;
 mod shopping;

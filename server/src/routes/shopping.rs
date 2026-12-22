@@ -1,6 +1,6 @@
 // Shopping list endpoints. All require a login (the AuthUser argument).
-use crate::shopping::{queries, NewItem, ShoppingItem};
-use crate::{auth::AuthUser, error::AppError, state::AppState};
+use crate::shopping::{got::mark_got, queries, NewItem, ShoppingItem};
+use crate::{auth::AuthUser, error::AppError, events, state::AppState};
 use axum::{extract::State, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -20,7 +20,11 @@ pub async fn add(
     Json(item): Json<NewItem>,
 ) -> Result<Json<ShoppingItem>, AppError> {
     item.validate().map_err(AppError::BadRequest)?;
-    Ok(Json(queries::add(&state.pool, &item, &user.name).await?))
+    let added = queries::add(&state.pool, &item, &user.name).await?;
+    let quantity = if added.quantity > 1 { format!(" × {}", added.quantity) } else { String::new() };
+    let message = format!("{} added {}{quantity} to the shopping list", user.name, added.item_name);
+    events::record(&state.pool, user.id, message).await;
+    Ok(Json(added))
 }
 
 #[derive(Deserialize)]
@@ -37,6 +41,10 @@ pub async fn got(
     if body.ids.is_empty() {
         return Err(AppError::BadRequest("No items given"));
     }
-    let updated = queries::mark_got(&state.pool, &body.ids, &user.name).await?;
-    Ok(Json(json!({ "updated": updated })))
+    let names = mark_got(&state.pool, &body.ids, &user.name).await?;
+    if !names.is_empty() {
+        let message = format!("{} got {}", user.name, events::list_names(&names));
+        events::record(&state.pool, user.id, message).await;
+    }
+    Ok(Json(json!({ "updated": names.len() })))
 }

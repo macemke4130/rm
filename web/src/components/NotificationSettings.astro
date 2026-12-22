@@ -24,6 +24,7 @@
   import { inTauri } from '../lib/tauri';
   import * as notifications from '../lib/notifications';
   import { scheduleChoreReminders } from '../lib/reminders';
+  import { ensureActivityAlerts } from '../lib/activity';
 
   const status = document.querySelector<HTMLParagraphElement>('#notifications-status')!;
   const enableButton = document.querySelector<HTMLButtonElement>('#notifications-enable')!;
@@ -33,14 +34,18 @@
     enableButton.hidden = allowed;
     testButton.hidden = !allowed;
     status.textContent = allowed
-      ? 'On. Chore reminders arrive at 7am. Try a test, then close the app: it should still arrive.'
+      ? 'On. Chore reminders arrive at 7am, and you hear when the other person adds or finishes something (within about 15 minutes). Try a test, then close the app: it should still arrive.'
       : 'Off. Turn on to get reminders.';
   }
 
   enableButton.addEventListener('click', async () => {
     const allowed = await notifications.ensureNotificationPermission();
     show(allowed);
-    if (allowed) scheduleChoreReminders().catch(() => {}); // set up chore reminders straight away
+    if (allowed) {
+      // Set up chore reminders and activity alerts straight away.
+      scheduleChoreReminders().catch(() => {});
+      ensureActivityAlerts(true).catch(() => {});
+    }
     // Android won't ask again after "Don't allow"; it has to be changed in Settings.
     if (!allowed) status.textContent = 'Not allowed. Change it in Android Settings → Apps → RM → Notifications.';
   });

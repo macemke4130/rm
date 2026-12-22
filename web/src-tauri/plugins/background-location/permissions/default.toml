@@ -1,3 +1,3 @@
 [default]
-description = "Lets the app start, stop and check background location sharing."
-permissions = ["allow-start", "allow-stop", "allow-status", "allow-settings"]
+description = "Lets the app turn background location sharing and activity alerts on and off, and check them."
+permissions = ["allow-start", "allow-stop", "allow-status", "allow-settings", "allow-watch", "allow-reset"]

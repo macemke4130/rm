@@ -1,6 +1,7 @@
 // Maps URLs to handler functions. Each handler lives in its own file.
 mod chore_actions;
 mod chores;
+mod events;
 mod health;
 mod locations;
 mod login;
@@ -23,6 +24,7 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/chores/points", get(chore_actions::totals))
         .route("/api/chores/{id}", delete(chores::delete).put(chore_actions::update))
         .route("/api/chores/{id}/done", post(chore_actions::done))
+        .route("/api/events", get(events::list))
         .route("/api/location", post(locations::report))
         .route("/api/locations", get(locations::latest))
         // Any other URL is a file from the web interface (e.g. / or /login).

@@ -5,6 +5,7 @@ pub struct Config {
     pub database_url: String,
     pub jwt_secret: String,
     pub port: u16,
+    pub web_dir: String,
 }
 
 impl Config {
@@ -22,6 +23,9 @@ impl Config {
             .and_then(|value| value.parse().ok())
             .unwrap_or(3000);
 
-        Self { database_url, jwt_secret, port }
+        // The built Astro site (`npm run build` in web/). Relative to where the server starts.
+        let web_dir = env::var("WEB_DIR").unwrap_or_else(|_| "web/dist".to_string());
+
+        Self { database_url, jwt_secret, port, web_dir }
     }
 }

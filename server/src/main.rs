@@ -30,7 +30,7 @@ async fn main() {
         .expect("could not bind port");
 
     println!("Listening on http://localhost:{}", config.port);
-    axum::serve(listener, routes::router(state))
+    axum::serve(listener, routes::router(state, &config.web_dir))
         .await
         .expect("server stopped unexpectedly");
 }

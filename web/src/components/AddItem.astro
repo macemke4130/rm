@@ -1,0 +1,62 @@
+---
+// Form for adding an item. Tells the list to reload via an "item-added" event.
+---
+
+<form id="add-item">
+  <div class="row">
+    <input name="item_name" placeholder="Add an item…" maxlength="128" required aria-label="Item name" />
+    <button type="submit">Add</button>
+  </div>
+  <details>
+    <summary class="muted">More options</summary>
+    <div class="options">
+      <label>Quantity <input name="quantity" type="number" min="1" max="127" value="1" /></label>
+      <label class="check"><input name="priority" type="checkbox" /> Priority</label>
+      <label class="wide">Notes <textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+    </div>
+  </details>
+  <p id="add-error" class="error" role="alert"></p>
+</form>
+
+<style>
+  form { margin-bottom: 1.25rem; }
+  .row { display: flex; gap: 0.5rem; }
+  details { margin-top: 0.5rem; }
+  summary { cursor: pointer; padding: 0.25rem 0; }
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.5rem; }
+  label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  .check { display: flex; align-items: center; gap: 0.5rem; padding-top: 1.2rem; }
+  .check input { width: auto; }
+  .wide { grid-column: 1 / -1; }
+  #add-error:empty { display: none; }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+
+  const form = document.querySelector<HTMLFormElement>('#add-item')!;
+  const error = document.querySelector<HTMLParagraphElement>('#add-error')!;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const fields = new FormData(form);
+    const notes = String(fields.get('notes') ?? '').trim();
+    error.textContent = '';
+
+    try {
+      await api('/api/shopping', {
+        method: 'POST',
+        body: {
+          item_name: fields.get('item_name'),
+          quantity: Number(fields.get('quantity') || 1),
+          notes: notes || null,
+          priority: fields.get('priority') ? 1 : 0,
+        },
+      });
+      form.reset();
+      document.dispatchEvent(new Event('item-added'));
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+</script>

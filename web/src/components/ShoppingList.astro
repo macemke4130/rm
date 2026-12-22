@@ -1,0 +1,97 @@
+---
+// The unbought items. Tick items, then "Mark as got" sends them all at once.
+---
+
+<p id="status" class="muted">Loading…</p>
+<ul id="items"></ul>
+<button id="got" hidden>Mark as got</button>
+
+<template id="item-row">
+  <li>
+    <label>
+      <input type="checkbox" />
+      <span class="text">
+        <span class="name"></span>
+        <span class="notes muted"></span>
+        <span class="meta muted"></span>
+      </span>
+    </label>
+  </li>
+</template>
+
+<style>
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  /* :global because these elements are created by the script, not this template. */
+  ul :global(li) { background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  ul :global(li.priority) { border-left: 4px solid var(--accent); }
+  ul :global(label) { display: flex; gap: 0.8rem; align-items: flex-start; padding: 0.8rem; cursor: pointer; }
+  ul :global(input) { width: 1.3rem; height: 1.3rem; margin-top: 0.1rem; flex: none; }
+  ul :global(.text) { display: grid; gap: 0.15rem; }
+  ul :global(.name) { font-weight: 600; }
+  ul :global(.notes:empty) { display: none; }
+  ul :global(.meta) { font-size: 0.8rem; }
+  ul :global(li:has(input:checked) .name) { text-decoration: line-through; }
+  #got { position: sticky; bottom: 1rem; width: 100%; margin-top: 1rem; }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+  import { requireLogin } from '../lib/auth';
+  import type { ShoppingItem } from '../lib/types';
+
+  const status = document.querySelector<HTMLParagraphElement>('#status')!;
+  const list = document.querySelector<HTMLUListElement>('#items')!;
+  const gotButton = document.querySelector<HTMLButtonElement>('#got')!;
+  const template = document.querySelector<HTMLTemplateElement>('#item-row')!;
+  const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+
+  function toRow(item: ShoppingItem): HTMLLIElement {
+    const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+    const quantity = item.quantity > 1 ? ` × ${item.quantity}` : '';
+    const added = item.date_added ? ` · ${dateFormat.format(new Date(item.date_added))}` : '';
+    row.classList.toggle('priority', item.priority > 0);
+    row.querySelector('input')!.value = String(item.id);
+    // textContent (not innerHTML) so item text can never become HTML.
+    row.querySelector('.name')!.textContent = item.item_name + quantity;
+    row.querySelector('.notes')!.textContent = item.notes ?? '';
+    row.querySelector('.meta')!.textContent = `Added by ${item.added_by}${added}`;
+    return row;
+  }
+
+  function selectedIds(): number[] {
+    return [...list.querySelectorAll<HTMLInputElement>('input:checked')].map((box) => Number(box.value));
+  }
+
+  function updateButton() {
+    const count = selectedIds().length;
+    gotButton.hidden = count === 0;
+    gotButton.textContent = `Mark ${count} as got`;
+  }
+
+  async function load() {
+    try {
+      const items = await api<ShoppingItem[]>('/api/shopping');
+      list.replaceChildren(...items.map(toRow));
+      status.textContent = items.length ? '' : 'Nothing on the list.';
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+    updateButton();
+  }
+
+  gotButton.addEventListener('click', async () => {
+    gotButton.disabled = true;
+    try {
+      await api('/api/shopping/got', { method: 'POST', body: { ids: selectedIds() } });
+      await load();
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    } finally {
+      gotButton.disabled = false;
+    }
+  });
+
+  list.addEventListener('change', updateButton);
+  document.addEventListener('item-added', load);
+  if (requireLogin()) load();
+</script>

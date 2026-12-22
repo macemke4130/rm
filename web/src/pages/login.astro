@@ -1,0 +1,48 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Log in">
+  <h1>Log in</h1>
+  <form id="login">
+    <label>Email <input name="email" type="email" autocomplete="username" required /></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+    <p id="error" class="error" role="alert"></p>
+    <button type="submit">Log in</button>
+  </form>
+</Layout>
+
+<style>
+  form { display: grid; gap: 1rem; margin-top: 1.5rem; }
+  label { display: grid; gap: 0.35rem; font-weight: 600; }
+  #error:empty { display: none; }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+  import { saveLogin } from '../lib/auth';
+
+  const form = document.querySelector<HTMLFormElement>('#login')!;
+  const error = document.querySelector<HTMLParagraphElement>('#error')!;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const fields = new FormData(form);
+    const button = form.querySelector('button')!;
+    button.disabled = true;
+    error.textContent = '';
+
+    try {
+      const result = await api<{ token: string; name: string }>('/api/login', {
+        method: 'POST',
+        body: { email: fields.get('email'), password: fields.get('password') },
+      });
+      saveLogin(result.token, result.name);
+      location.replace('/');
+    } catch (e) {
+      const message = (e as Error).message;
+      error.textContent = message === 'Unauthorized' ? 'Wrong email or password.' : message;
+      button.disabled = false;
+    }
+  });
+</script>

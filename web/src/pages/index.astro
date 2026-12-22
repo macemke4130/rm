@@ -1,16 +1,25 @@
 ---
+import Layout from '../layouts/Layout.astro';
+import AddItem from '../components/AddItem.astro';
+import ShoppingList from '../components/ShoppingList.astro';
 ---
 
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
-</html>
+<Layout title="Shopping">
+  <header>
+    <h1>Shopping</h1>
+    <span class="muted"><span id="who"></span> <button id="logout" class="quiet">Log out</button></span>
+  </header>
+  <AddItem />
+  <ShoppingList />
+</Layout>
+
+<style>
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+</style>
+
+<script>
+  import { getName, logout } from '../lib/auth';
+
+  document.querySelector('#who')!.textContent = getName() ?? '';
+  document.querySelector('#logout')!.addEventListener('click', logout);
+</script>

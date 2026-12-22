@@ -125,6 +125,7 @@ Despite the name, it now runs both background tasks: location sharing and activi
 - There is **no permanent notification**. Android may delay the job when the battery is low or the phone has been idle.
 - Logging out of the app stops background sharing and alerts.
 - New commands must also be listed in `build.rs` and `permissions/default.toml`.
+- **Release builds shrink the code with R8**, which deletes anything it thinks is unused. WorkManager creates `BackgroundWorker` by name at run time, so `android/consumer-rules.pro` keeps it; without that rule the release job silently does nothing (debug builds aren't shrunk, so live reload won't show it). A new class that Android or WorkManager creates by name needs a rule there too.
 
 ## Database
 

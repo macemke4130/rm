@@ -1,21 +1,8 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# R8 rules for release builds. R8 shrinks the app by deleting code it thinks is never used.
+# These rules are added to the app's own rules automatically (consumerProguardFiles).
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Android's WorkManager creates BackgroundWorker by its class name at run time and then
+# calls doWork(). R8 can't see that, so without this rule it deletes doWork() and the
+# background job silently does nothing (location reports and activity alerts stop).
+# Debug builds aren't shrunk, so this only shows up in release APKs.
+-keep class com.lucasmace.backgroundlocation.BackgroundWorker { *; }

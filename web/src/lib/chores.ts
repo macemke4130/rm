@@ -1,0 +1,46 @@
+// Chore types and helpers shared by the chores page and the reminders.
+// Mirrors Chore in server/src/chores/mod.rs.
+export interface Chore {
+  id: number;
+  chore_name: string;
+  notes: string | null;
+  points: number;
+  kind: 'once' | 'weekly' | 'hours';
+  weekday?: number; // weekly: 0 = Sunday
+  every_hours?: number; // hours: e.g. 48 = every 2 days
+  date_due: string | null;
+  added_by: string;
+}
+
+export type ChoreGroup = 'overdue' | 'today' | 'upcoming';
+
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// "2027-01-09" for a date at home. These strings sort and compare like dates.
+export const dayKey = (date: Date | string) => new Date(date).toLocaleDateString('en-CA');
+
+export function groupOf(chore: Chore, today = dayKey(new Date())): ChoreGroup {
+  if (!chore.date_due) return 'today';
+  const due = dayKey(chore.date_due);
+  return due < today ? 'overdue' : due === today ? 'today' : 'upcoming';
+}
+
+export function describeRepeat(chore: Chore): string {
+  if (chore.kind === 'weekly') return `Every ${WEEKDAYS[chore.weekday ?? 0]}`;
+  if (chore.kind === 'once') return 'One-time';
+  const hours = chore.every_hours ?? 0;
+  if (hours % 168 === 0) return hours === 168 ? 'Every week' : `Every ${hours / 168} weeks`;
+  if (hours % 24 === 0) return hours === 24 ? 'Every day' : `Every ${hours / 24} days`;
+  return `Every ${hours} hours`;
+}
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+
+export function dueText(chore: Chore, group: ChoreGroup): string {
+  if (!chore.date_due || group === 'today') return 'Due today';
+  const date = dateFormat.format(new Date(chore.date_due));
+  return group === 'overdue' ? `Was due ${date}` : `Due ${date}`;
+}
+
+// Tells the list, the points and the reminders to refresh after any change.
+export const choresChanged = () => document.dispatchEvent(new Event('chores-changed'));

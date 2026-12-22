@@ -1,0 +1,144 @@
+---
+// Form for adding a chore, and for editing one (the list's Edit button fills it in).
+// Collapsed by default so the list stays in view.
+---
+
+<details id="chore-form-panel">
+  <summary id="chore-form-title">Add a chore</summary>
+  <form id="chore-form">
+    <label class="wide">Chore <input name="chore_name" maxlength="64" required /></label>
+    <label>Points <input name="points" type="number" min="1" max="999" value="10" required /></label>
+    <label>Repeats
+      <select name="repeat">
+        <option value="once">One time</option>
+        <option value="weekly">Every week</option>
+        <option value="24">Every day</option>
+        <option value="48">Every 2 days</option>
+        <option value="72">Every 3 days</option>
+        <option value="336">Every 2 weeks</option>
+        <option value="672">Every 4 weeks</option>
+      </select>
+    </label>
+    <label class="wide" id="due-field"><span id="due-label">Due on</span> <input name="due_date" type="date" required /></label>
+    <label class="wide" id="weekday-field" hidden>On
+      <select name="weekday">
+        {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, index) => (
+          <option value={index}>{day}</option>
+        ))}
+      </select>
+    </label>
+    <label class="wide">Notes <textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+    <p id="chore-form-error" class="error wide" role="alert"></p>
+    <button type="submit" id="chore-form-submit">Add chore</button>
+    <button type="button" id="chore-form-cancel" class="quiet" hidden>Cancel</button>
+  </form>
+</details>
+
+<style>
+  details { margin-bottom: 1rem; padding: 0.6rem 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.75rem; }
+  label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  label[hidden] { display: none; }
+  .wide { grid-column: 1 / -1; }
+  #chore-form-error:empty { display: none; }
+  /* Full width while adding; side by side with Cancel while editing. */
+  #chore-form-submit { grid-column: 1 / -1; }
+  form.editing #chore-form-submit { grid-column: auto; }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+  import { choresChanged, dayKey, describeRepeat, type Chore } from '../lib/chores';
+
+  const panel = document.querySelector<HTMLDetailsElement>('#chore-form-panel')!;
+  const form = document.querySelector<HTMLFormElement>('#chore-form')!;
+  const error = document.querySelector<HTMLParagraphElement>('#chore-form-error')!;
+  const cancelButton = document.querySelector<HTMLButtonElement>('#chore-form-cancel')!;
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
+  let editingId: number | null = null;
+
+  // Adding: the date is only asked for one-time chores (the server works out the rest).
+  // Editing: the next due date can be changed for every type.
+  function showFields() {
+    const repeat = field('repeat').value;
+    const askDate = editingId !== null || repeat === 'once';
+    document.querySelector<HTMLElement>('#due-field')!.hidden = !askDate;
+    field('due_date').required = askDate;
+    document.querySelector('#due-label')!.textContent = editingId !== null ? 'Next due' : 'Due on';
+    document.querySelector<HTMLElement>('#weekday-field')!.hidden = repeat !== 'weekly';
+  }
+
+  function setMode(chore: Chore | null) {
+    editingId = chore?.id ?? null;
+    form.classList.toggle('editing', chore !== null);
+    document.querySelector('#chore-form-title')!.textContent = chore ? `Edit "${chore.chore_name}"` : 'Add a chore';
+    document.querySelector('#chore-form-submit')!.textContent = chore ? 'Save changes' : 'Add chore';
+    cancelButton.hidden = !chore;
+    error.textContent = '';
+  }
+
+  function resetToAdd() {
+    setMode(null);
+    form.reset();
+    field('due_date').value = dayKey(new Date(Date.now() + 2 * 86_400_000)); // the old app's default
+    showFields();
+  }
+
+  // Called by the list's Edit button (through an "edit-chore" event).
+  function startEdit(chore: Chore) {
+    setMode(chore);
+    field('chore_name').value = chore.chore_name;
+    field('points').value = String(chore.points);
+    field('notes').value = chore.notes ?? '';
+    field('due_date').value = dayKey(chore.date_due ?? new Date());
+    const repeat = field('repeat') as HTMLSelectElement;
+    const value = chore.kind === 'hours' ? String(chore.every_hours) : chore.kind;
+    // Old chores may repeat on an interval the menu doesn't list: add it so it's kept.
+    if (![...repeat.options].some((option) => option.value === value)) repeat.add(new Option(describeRepeat(chore), value));
+    repeat.value = value;
+    field('weekday').value = String(chore.weekday ?? 0);
+    showFields();
+    panel.open = true;
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // The server wants { kind: "once" } / { kind: "weekly", weekday } / { kind: "hours", every_hours }.
+  function repeatFields(fields: FormData) {
+    const value = String(fields.get('repeat'));
+    if (value === 'once') return { kind: 'once' };
+    if (value === 'weekly') return { kind: 'weekly', weekday: Number(fields.get('weekday')) };
+    return { kind: 'hours', every_hours: Number(value) };
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const fields = new FormData(form);
+    const body = {
+      chore_name: fields.get('chore_name'),
+      points: Number(fields.get('points')),
+      notes: String(fields.get('notes') ?? '').trim() || null,
+      ...repeatFields(fields),
+    };
+    try {
+      if (editingId !== null) {
+        await api(`/api/chores/${editingId}`, { method: 'PUT', body: { ...body, next_due: fields.get('due_date') } });
+      } else {
+        await api('/api/chores', { method: 'POST', body: { ...body, due_date: fields.get('due_date') } });
+      }
+      resetToAdd();
+      panel.open = false;
+      choresChanged();
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+
+  field('repeat').addEventListener('change', showFields);
+  cancelButton.addEventListener('click', () => {
+    resetToAdd();
+    panel.open = false;
+  });
+  document.addEventListener('edit-chore', (event) => startEdit((event as CustomEvent<Chore>).detail));
+  resetToAdd();
+</script>

@@ -1,5 +1,6 @@
 // Entry point: load settings, connect to the database, start the web server.
 mod auth;
+mod chores;
 mod config;
 mod cors;
 mod db;
@@ -25,6 +26,7 @@ async fn main() {
         pool,
         // as_str() copies the text, so `config` stays whole for routes::router below.
         jwt_secret: config.jwt_secret.as_str().into(),
+        timezone: config.timezone,
     };
 
     let address = format!("0.0.0.0:{}", config.port);

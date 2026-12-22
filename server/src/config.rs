@@ -7,6 +7,7 @@ pub struct Config {
     pub port: u16,
     pub web_dir: String,
     pub allowed_origins: Vec<String>,
+    pub timezone: chrono_tz::Tz,
 }
 
 impl Config {
@@ -34,6 +35,12 @@ impl Config {
             .map(|origin| origin.trim().to_string())
             .collect();
 
-        Self { database_url, jwt_secret, port, web_dir, allowed_origins }
+        // Home timezone (an IANA name), for chore due days. Defaults to US Central.
+        let timezone = env::var("TIMEZONE")
+            .unwrap_or_else(|_| "America/Chicago".to_string())
+            .parse()
+            .expect("TIMEZONE must be a name like America/Chicago");
+
+        Self { database_url, jwt_secret, port, web_dir, allowed_origins, timezone }
     }
 }

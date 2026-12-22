@@ -1,6 +1,6 @@
 # RM (household app)
 
-A household tracker for two people (Mace and Risa). Version one has a **shopping list** and **location sharing**. Chores, bicycle maintenance and finances come later; the Chores page exists but is empty.
+A household tracker for two people (Mace and Risa). It has a **shopping list**, **chores** (with points and 7am reminders) and **location sharing**. Bicycle maintenance and finances come later.
 
 It runs as:
 - a **website**, for laptops, served by a Rust server on Heroku;
@@ -50,6 +50,12 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `GET /api/shopping` | Unbought items, priority first |
 | `POST /api/shopping` | Add `{item_name, quantity?, notes?, priority?}`; `added_by` comes from the login |
 | `POST /api/shopping/got` | `{ids: [...]}` marks items bought; `got_by` comes from the login |
+| `GET /api/chores` | Unfinished chores, soonest first |
+| `POST /api/chores` | Add `{chore_name, points?, notes?, kind, ...}` where kind is `once` + `due_date`, `weekly` + `weekday` (0 = Sunday), or `hours` + `every_hours` |
+| `POST /api/chores/{id}/done` | Finish; creates the next occurrence if it repeats. Returns `{points, next_due}` |
+| `PUT /api/chores/{id}` | Edit an unfinished chore: same fields as adding (`once` needs no `due_date`), plus `next_due` (`YYYY-MM-DD`) |
+| `DELETE /api/chores/{id}` | Delete an unfinished chore (added by mistake) |
+| `GET /api/chores/points` | All-time points per person |
 | `POST /api/location` | `{latitude, longitude, accuracy_m?}`; also deletes that person's reports older than 24 h |
 | `GET /api/locations` | Newest report per person |
 
@@ -57,13 +63,26 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 **Astro**, built as static files (`npm run build` → `web/dist`). Data loads in the browser with `fetch`; there is no server-side rendering.
 
 - `layouts/Layout.astro`: page shell and styles (phone-first, automatic dark mode). Sends logged-out visitors to `/login` unless the page passes `requireAuth={false}`.
-- `pages/`: `index` (grid of buttons), `shopping`, `chores` (empty), `where` (location sharing), `settings` (notifications), `login`.
+- `pages/`: `index` (grid of buttons), `shopping`, `chores`, `where` (location sharing), `settings` (notifications), `login`.
 - `lib/api.ts`: `fetch` wrapper that adds the token and turns errors into exceptions. A rejected saved token logs you out.
 - `lib/auth.ts`: token and name in `localStorage`.
 - `lib/tauri.ts`: `inTauri()` tells the app from a browser; `openExternal()` opens links outside the app.
 - `lib/location.ts`: gets the position (Tauri plugin in the app, browser API on laptops) and posts it.
 - `lib/background.ts`: calls the background-location plugin.
 - Item text is always set with `textContent`, never `innerHTML`.
+
+### Chores
+**Each row in `chores` is one occurrence.** Finishing sets `done_by` and `date_complete`; if the chore repeats, the server inserts the next occurrence in the same transaction (`server/src/chores/finish.rs`, with `SELECT ... FOR UPDATE` so two phones can't both finish it). Only one occurrence of a recurring chore exists at a time, so the list never shows a pile of future "Take out trash".
+
+- **Types**, stored as the old app did: one-time = `repeats_every_hours` 0; weekly = `repeats_day_of_week` 0–6 (Sunday = 0); every N hours = `repeats_every_hours` N. `Repeat` in `chores/mod.rs` converts both ways.
+- **Next due date** (`chores/schedule.rs`) keeps the original rhythm: a Saturday chore finished early or late comes back on the next Saturday after its due date, skipping occurrences that have passed. Every-N-hours chores add N hours to the due time. Days are counted in the home timezone (`TIMEZONE`, default `America/Chicago`), and due dates are stored as midnight at home.
+- **Editing** (`chores/edit.rs`): only unfinished chores. An unchanged next-due date keeps the exact due time; a new date means midnight at home; a weekly chore moves to its weekday on or after the chosen date. Input checks shared with adding are in `chores/validate.rs`.
+- **Tests:** `cargo test -p server` runs `chores/schedule_tests.rs` (early/late finishes, daylight saving) and `chores/edit_tests.rs`. Add a test when changing the date maths.
+- **Old data:** the old app saved due dates as midnight *UTC*. Reading converts any due date at exactly 00:00:00 UTC to midnight at home on that date (`chores/row.rs`). It also used MySQL's zero date, read as NULL.
+- **Points** are set per chore by how annoying it is (default 10); a person's total is the sum over everything they've finished, all time. Redeeming points is planned but not built (nothing records spending yet).
+- Anyone can do any chore (no assignment).
+- **Page:** points panel ("Your points" / the other person's), a collapsible form (`components/ChoreForm.astro`, for adding, and for editing when a chore's Edit button sends an `edit-chore` event), then Overdue (on fire: `components/chore-fire.css`, calmer with "reduce motion"), Today and Upcoming. Grouping is by day at home, in `lib/chores.ts`.
+- **Reminders** (`lib/reminders.ts`): on the phone, for the next 7 mornings at 7am, one "Chores due today" and one "🔥 N overdue chores" notification, with fixed ids (2000+day, 3000+day) so each run replaces the last. They're rescheduled when the chores page loads or changes, when notifications are turned on, and on any page load if the last run was over 30 minutes ago. Both phones get them.
 
 ### The Android app (`web/src-tauri/`)
 A **Tauri 2** app. In release builds it opens the Heroku site (`build.frontendDist` in `tauri.conf.json` is the Heroku URL), so **website changes reach the phones with a normal Heroku deploy**, without reinstalling. A new APK is only needed when Rust, Kotlin, plugins, permissions or Tauri config change.
@@ -126,15 +145,15 @@ This installs a separate **debug** app (`com.lucasmace.household.debug`) next to
 
 **Phone logs:** `adb logcat -s BackgroundLocation` shows background reports; pages' console errors appear as `Tauri/Console` in the dev terminal.
 
-**Checks before committing:** `cargo build -p server` (no warnings), and `npx astro check` plus `npm run build` in `web/`.
+**Checks before committing:** `cargo build -p server` (no warnings), `cargo test -p server`, and `npx astro check` plus `npm run build` in `web/`.
 
-## Adding a feature (e.g. chores)
+## Adding a feature (e.g. bike maintenance)
 
 1. **Database:** a new migration file in `server/migrations/`.
-2. **Server:** a module `server/src/chores/` with `mod.rs` (types, validation) and `queries.rs` (SQL); handlers in `server/src/routes/chores.rs` taking `AuthUser`; routes in `routes/mod.rs`; the module declared in `main.rs`. Copy the shopping list's pattern, and keep files around 60 lines.
-3. **Website:** fill in `web/src/pages/chores.astro`, with components in `web/src/components/` and a TypeScript type matching the Rust struct. New sections get a tile in the `sections` list in `pages/index.astro`.
+2. **Server:** a module like `server/src/bikes/` with `mod.rs` (types, validation) and `queries.rs` (SQL); handlers in `server/src/routes/bikes.rs` taking `AuthUser`; routes in `routes/mod.rs`; the module declared in `main.rs`. Copy the shopping list's or chores' pattern, and keep files around 60 lines.
+3. **Website:** a new page in `web/src/pages/`, components in `web/src/components/`, and a TypeScript type matching the Rust struct. New sections get a tile in the `sections` list in `pages/index.astro`.
 4. **Deploy:** commit, then `git push heroku master`. The phones pick it up the next time the app opens; no new APK is needed unless phone features changed.
-5. **Reminders** (planned for chores): schedule them on the phone with `notifyAt()` from `lib/notifications.ts`, e.g. whenever the chores page loads, so they work offline. This is website code: no new APK needed.
+5. **Reminders:** schedule them on the phone with `notifyAt()` from `lib/notifications.ts`, as `lib/reminders.ts` does for chores. Use your own fixed range of ids. This is website code: no new APK needed.
 
 ## Deploying the server
 
@@ -184,6 +203,7 @@ Updates installed over the old version keep the login and settings.
 - **`could not bind port` / Address already in use:** another server is already running (often in another terminal), or `PORT` in `.env` is wrong (it must not be 3306).
 - **`adb: command not found`:** that terminal predates the `~/.zshrc` changes; run `source ~/.zshrc`.
 - **Login gives 400 in `tauri android dev`:** requests are going to the relative `/api` from `tauri.localhost`; the dev command must set `PUBLIC_API_URL` (see `beforeDevCommand` in `tauri.conf.json`).
+- **"Failed to fetch" on the phone in dev, but fine on the laptop:** the request was blocked by CORS. In `tauri android dev` the page (`tauri.localhost`) and the API (the Mac) are different addresses, so the server must allow the request's method and headers in `server/src/cors.rs` (currently GET, POST, PUT, DELETE with `Content-Type` and `Authorization`). The installed app and laptops aren't affected: there the page and the API share an address.
 - **"failed to connect to websocket" in the dev terminal:** live reload can't reach the Mac. Check the phone is on the same Wi-Fi and macOS allowed `node` to accept connections.
 - **A plugin call fails with a permissions error:** the command is missing from `capabilities/default.json` or `remote.json` (or from the plugin's `permissions/default.toml`).
 - **Notifications don't appear:** check Android Settings → Apps → RM → Notifications is on. After "Don't allow", Android won't ask again; it has to be turned on there.

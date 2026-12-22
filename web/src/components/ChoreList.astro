@@ -1,0 +1,123 @@
+---
+// Unfinished chores in three sections. Overdue ones are on fire.
+---
+
+<p id="chores-status" class="muted" role="status">Loading…</p>
+{['overdue', 'today', 'upcoming'].map((group) => (
+  <section data-group={group} hidden>
+    <h2>{group === 'overdue' ? '🔥 Overdue' : group === 'today' ? 'Today' : 'Upcoming'}</h2>
+    <ul></ul>
+  </section>
+))}
+
+<template id="chore-row">
+  <li>
+    <div class="text">
+      <span class="name"></span>
+      <span class="meta muted"></span>
+      <span class="notes muted"></span>
+    </div>
+    <div class="actions">
+      <span class="badge"></span>
+      <button class="finish">Finished</button>
+      <span class="small-actions">
+        <button class="edit quiet">Edit</button>
+        <button class="delete quiet">Delete</button>
+      </span>
+    </div>
+  </li>
+</template>
+
+<style>
+  #chores-status:empty { display: none; }
+  section { margin-bottom: 1.25rem; }
+  h2 { font-size: 1rem; margin: 0 0 0.5rem; color: var(--muted); }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  ul :global(li) {
+    position: relative; overflow: hidden;
+    display: flex; justify-content: space-between; gap: 0.75rem; align-items: center;
+    padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem;
+  }
+  ul :global(.text) { display: grid; gap: 0.15rem; position: relative; z-index: 1; }
+  ul :global(.name) { font-weight: 600; }
+  ul :global(.meta), ul :global(.notes) { font-size: 0.85rem; }
+  ul :global(.notes:empty) { display: none; }
+  ul :global(.actions) { display: grid; justify-items: end; gap: 0.3rem; position: relative; z-index: 1; }
+  ul :global(.badge) { font-size: 0.8rem; font-weight: 700; color: var(--accent); }
+  ul :global(.finish) { padding: 0.5rem 0.8rem; }
+  ul :global(.small-actions) { display: flex; gap: 0.2rem; }
+  ul :global(.edit), ul :global(.delete) { font-size: 0.8rem; padding: 0.1rem 0.3rem; }
+  ul :global(.plus) {
+    position: absolute; right: 1rem; top: 0.3rem; z-index: 2;
+    font-weight: 800; color: var(--accent); animation: float-up 1s ease-out forwards;
+  }
+  @keyframes float-up { to { transform: translateY(-1.5rem); opacity: 0; } }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+  import { choresChanged, describeRepeat, dueText, groupOf, type Chore } from '../lib/chores';
+  import { scheduleChoreReminders } from '../lib/reminders';
+  import './chore-fire.css';
+
+  const status = document.querySelector<HTMLParagraphElement>('#chores-status')!;
+  const template = document.querySelector<HTMLTemplateElement>('#chore-row')!;
+
+  function toRow(chore: Chore): HTMLLIElement {
+    const group = groupOf(chore);
+    const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+    row.classList.toggle('on-fire', group === 'overdue');
+    row.querySelector('.name')!.textContent = chore.chore_name;
+    row.querySelector('.meta')!.textContent = `${describeRepeat(chore)} · ${dueText(chore, group)}`;
+    row.querySelector('.notes')!.textContent = chore.notes ?? '';
+    row.querySelector('.badge')!.textContent = `${chore.points} pts`;
+    row.querySelector('.finish')!.addEventListener('click', () => finish(chore, row));
+    row.querySelector('.delete')!.addEventListener('click', () => remove(chore));
+    // The form (ChoreForm.astro) listens for this and fills itself in.
+    row.querySelector('.edit')!.addEventListener('click', () => {
+      document.dispatchEvent(new CustomEvent('edit-chore', { detail: chore }));
+    });
+    return row;
+  }
+
+  async function finish(chore: Chore, row: HTMLLIElement) {
+    row.querySelectorAll('button').forEach((button) => (button.disabled = true));
+    try {
+      const result = await api<{ points: number }>(`/api/chores/${chore.id}/done`, { method: 'POST' });
+      const plus = Object.assign(document.createElement('span'), { className: 'plus', textContent: `+${result.points}` });
+      row.append(plus);
+      setTimeout(choresChanged, 900); // let the "+15" float away first
+    } catch (e) {
+      status.textContent = (e as Error).message;
+      choresChanged();
+    }
+  }
+
+  async function remove(chore: Chore) {
+    if (!confirm(`Delete "${chore.chore_name}"?`)) return;
+    try {
+      await api(`/api/chores/${chore.id}`, { method: 'DELETE' });
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+    choresChanged();
+  }
+
+  async function load() {
+    try {
+      const chores = await api<Chore[]>('/api/chores');
+      document.querySelectorAll<HTMLElement>('section[data-group]').forEach((section) => {
+        const mine = chores.filter((chore) => groupOf(chore) === section.dataset.group);
+        section.querySelector('ul')!.replaceChildren(...mine.map(toRow));
+        section.hidden = mine.length === 0;
+      });
+      status.textContent = chores.length ? '' : 'No chores. Enjoy it while it lasts.';
+      scheduleChoreReminders(chores).catch(() => {}); // the list changed, so update reminders
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+  }
+
+  document.addEventListener('chores-changed', load);
+  load();
+</script>

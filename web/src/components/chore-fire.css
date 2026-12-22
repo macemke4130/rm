@@ -1,0 +1,41 @@
+/* Overdue chores look like they're on fire: a glowing, flickering border and
+   flames rising from the bottom of the card. Calmer for people who turn on
+   "reduce motion" in their phone or computer settings. */
+li.on-fire {
+  border-color: #e8590c;
+  animation: fire-glow 1.4s ease-in-out infinite alternate;
+}
+li.on-fire::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 70%;
+  background:
+    radial-gradient(ellipse 18% 60% at 15% 100%, rgba(255, 196, 0, 0.55), transparent 70%),
+    radial-gradient(ellipse 22% 80% at 45% 100%, rgba(255, 120, 0, 0.5), transparent 70%),
+    radial-gradient(ellipse 18% 65% at 75% 100%, rgba(255, 196, 0, 0.5), transparent 70%),
+    radial-gradient(ellipse 20% 75% at 95% 100%, rgba(255, 90, 0, 0.45), transparent 70%);
+  transform-origin: bottom;
+  animation: flames 0.9s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+li.on-fire .name::before {
+  content: '🔥 ';
+  display: inline-block;
+  animation: flicker 0.6s ease-in-out infinite alternate;
+}
+@keyframes fire-glow {
+  from { box-shadow: 0 0 6px 1px rgba(255, 110, 0, 0.45); }
+  to { box-shadow: 0 -3px 16px 4px rgba(255, 170, 0, 0.6); }
+}
+@keyframes flames {
+  from { transform: scaleY(0.85) translateX(-2%); opacity: 0.8; }
+  to { transform: scaleY(1.1) translateX(2%); opacity: 1; }
+}
+@keyframes flicker {
+  from { transform: scale(1) rotate(-4deg); }
+  to { transform: scale(1.15, 1.25) rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  li.on-fire, li.on-fire::after, li.on-fire .name::before { animation: none; }
+}

@@ -1,4 +1,5 @@
 // Things every route handler can access.
+use chrono_tz::Tz;
 use sqlx::MySqlPool;
 use std::sync::Arc;
 
@@ -8,4 +9,6 @@ use std::sync::Arc;
 pub struct AppState {
     pub pool: MySqlPool,
     pub jwt_secret: Arc<str>,
+    // Home timezone, for working out which day chores are due.
+    pub timezone: Tz,
 }

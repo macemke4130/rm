@@ -1,0 +1,8 @@
+# Files Heroku's Docker build doesn't need (and secrets it must never see).
+.git
+.env
+target
+web/node_modules
+web/dist
+web/.astro
+api.js

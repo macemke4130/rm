@@ -1,0 +1,4 @@
+# Tells Heroku to build the Dockerfile instead of using a buildpack.
+build:
+  docker:
+    web: Dockerfile

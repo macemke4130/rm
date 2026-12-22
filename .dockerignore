@@ -7,3 +7,4 @@ web/dist
 web/.astro
 api.js
 web/src-tauri
+household-release.jks

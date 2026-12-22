@@ -1,2 +1,5 @@
 target/
 .env
+# Android signing key and its password: never commit. Keep a backup elsewhere.
+household-release.jks
+web/src-tauri/gen/android/keystore.properties

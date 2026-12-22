@@ -15,7 +15,9 @@ export const backgroundStatus = () => call('status');
 export const stopBackgroundSharing = () => call('stop');
 export const openAppSettings = () => invoke('plugin:background-location|settings');
 
-// The background job runs without this page, so hand it the login and server address.
+// The background job runs without this page, so hand it the login and server address:
+// the Mac's address during development, otherwise the site this page came from (Heroku).
 export function startBackgroundSharing() {
-  return call('start', { token: getToken(), apiUrl: import.meta.env.PUBLIC_API_URL });
+  const apiUrl = import.meta.env.PUBLIC_API_URL || location.origin;
+  return call('start', { token: getToken(), apiUrl });
 }

@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "remote",
+  "description": "Release builds load the Heroku site; let it use the same phone features as the bundled pages.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://rm-app-eeb931f0755b.herokuapp.com/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "geolocation:allow-check-permissions",
+    "geolocation:allow-request-permissions",
+    "geolocation:allow-get-current-position",
+    "opener:default",
+    "background-location:default"
+  ]
+}

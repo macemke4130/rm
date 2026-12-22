@@ -15,6 +15,21 @@ val tauriProperties = Properties().apply {
 }
 
 android {
+    // Signs release builds with household-release.jks (in the repo folder, git-ignored).
+    // Its location and password are in ../keystore.properties, also git-ignored.
+    // Debug builds use Android's automatic debug key instead.
+    signingConfigs {
+        create("release") {
+            val keystoreFile = rootProject.file("keystore.properties")
+            if (keystoreFile.exists()) {
+                val keystore = Properties().apply { keystoreFile.inputStream().use { load(it) } }
+                storeFile = file(keystore.getProperty("storeFile"))
+                keyAlias = keystore.getProperty("keyAlias")
+                storePassword = keystore.getProperty("password")
+                keyPassword = keystore.getProperty("password")
+            }
+        }
+    }
     compileSdk = 37
     namespace = "com.lucasmace.household"
     defaultConfig {
@@ -40,6 +55,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                enable = true
             }

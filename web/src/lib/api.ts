@@ -1,9 +1,9 @@
 // Small fetch wrapper: adds the login token, sends/reads JSON, turns errors into exceptions.
 import { getToken, logout } from './auth';
 
-// Empty means "same server as the page" (the laptop website). The Android app can't use
-// that: Android drops request bodies sent to the app's own address, so its builds set
-// PUBLIC_API_URL to the server's full address (see build commands in src-tauri/tauri.conf.json).
+// Empty means "same server as the page": the website, and the installed app (which loads
+// the website from Heroku). Only `tauri android dev` sets PUBLIC_API_URL, to the Mac's
+// address: there the page comes from tauri.localhost, where Android drops request bodies.
 const BASE_URL = import.meta.env.PUBLIC_API_URL ?? '';
 
 export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {

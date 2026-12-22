@@ -57,7 +57,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 **Astro**, built as static files (`npm run build` → `web/dist`). Data loads in the browser with `fetch`; there is no server-side rendering.
 
 - `layouts/Layout.astro`: page shell and styles (phone-first, automatic dark mode). Sends logged-out visitors to `/login` unless the page passes `requireAuth={false}`.
-- `pages/`: `index` (grid of buttons), `shopping`, `chores` (empty), `where` (location sharing), `login`.
+- `pages/`: `index` (grid of buttons), `shopping`, `chores` (empty), `where` (location sharing), `settings` (notifications), `login`.
 - `lib/api.ts`: `fetch` wrapper that adds the token and turns errors into exceptions. A rejected saved token logs you out.
 - `lib/auth.ts`: token and name in `localStorage`.
 - `lib/tauri.ts`: `inTauri()` tells the app from a browser; `openExternal()` opens links outside the app.
@@ -81,7 +81,7 @@ Tauri's notification plugin is in the app (since 0.1.1), so new notification fea
 - Scheduled notifications are stored by Android, so they fire with the app closed, offline, or after a restart (the plugin re-schedules them on boot). Use a stable `id` per reminder (a 32-bit integer, e.g. the chore's database id), so rescheduling replaces it rather than duplicating it.
 - `USE_EXACT_ALARM` (app manifest) makes them fire on time; without it Android may delay them.
 - Both capability files allow the plugin's default commands plus `create-channel`, so reminders can later get their own categories (channels) in Android settings without a new APK.
-- `components/NotificationSettings.astro` (bottom of the home page, app only) turns notifications on and sends a one-minute test.
+- `components/NotificationSettings.astro` (on the Settings page) turns notifications on and sends a one-minute test. In a browser it just says notifications are in the phone app.
 - **Not built yet:** alerts about the other person's actions while the app is closed ("Risa added milk"). The plan is for the existing 15-minute background job to ask the server for new events and show them, with no Firebase needed. That's Kotlin, so it needs a new APK.
 
 ### Background location plugin (`web/src-tauri/plugins/background-location/`)
@@ -175,7 +175,7 @@ adb install -r web/src-tauri/gen/android/app/build/outputs/apk/universal/release
 1. Open **RM** and log in with your usual email and password.
 2. Go to **Where are we** and turn on **Share my location in the background**. Allow location when asked.
 3. Tap **Open settings** → **Permissions** → **Location** → **Allow all the time**, then return to the app.
-4. On the home page, under **Notifications**, tap **Turn on notifications** and allow them. **Send a test in 1 minute** checks they work; close the app and wait for it.
+4. Open **Settings**, tap **Turn on notifications** and allow them. **Send a test in 1 minute** checks they work; close the app and wait for it.
 
 Updates installed over the old version keep the login and settings.
 

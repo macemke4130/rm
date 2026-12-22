@@ -1,12 +1,12 @@
 ---
 // Home: a grid of buttons, one per part of the app.
 import Layout from '../layouts/Layout.astro';
-import NotificationSettings from '../components/NotificationSettings.astro';
 
 const sections = [
   { href: '/shopping/', label: 'Shopping', icon: '🛒' },
   { href: '/chores/', label: 'Chores', icon: '🧹' },
   { href: '/where/', label: 'Where are we', icon: '📍' },
+  { href: '/settings/', label: 'Settings', icon: '⚙️' },
 ];
 ---
 
@@ -24,8 +24,6 @@ const sections = [
       </a>
     ))}
   </nav>
-
-  <NotificationSettings />
 </Layout>
 
 <style>

@@ -1,8 +1,9 @@
 ---
-// Turn notifications on, and check they work. Only shown inside the Android app.
+// Turn notifications on, and check they work. Notifications only exist in the
+// Android app; in a browser this section just says so.
 ---
 
-<section id="notifications" hidden>
+<section id="notifications">
   <h2>Notifications</h2>
   <p id="notifications-status" class="muted"></p>
   <div class="buttons">
@@ -12,7 +13,7 @@
 </section>
 
 <style>
-  section { margin-top: 1.5rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  section { padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
   h2 { font-size: 1.05rem; margin: 0; }
   p { margin: 0.35rem 0 0.6rem; font-size: 0.9rem; }
   .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -23,7 +24,6 @@
   import { inTauri } from '../lib/tauri';
   import * as notifications from '../lib/notifications';
 
-  const section = document.querySelector<HTMLElement>('#notifications')!;
   const status = document.querySelector<HTMLParagraphElement>('#notifications-status')!;
   const enableButton = document.querySelector<HTMLButtonElement>('#notifications-enable')!;
   const testButton = document.querySelector<HTMLButtonElement>('#notifications-test')!;
@@ -49,7 +49,10 @@
   });
 
   if (inTauri()) {
-    section.hidden = false;
     notifications.notificationsAllowed().then(show);
+  } else {
+    enableButton.hidden = true;
+    testButton.hidden = true;
+    status.textContent = 'Notifications work in the RM app on your phone.';
   }
 </script>

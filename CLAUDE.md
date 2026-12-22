@@ -1,0 +1,176 @@
+# Household app
+
+A household tracker for two people (Mace and Risa). Version one has a **shopping list** and **location sharing**. Chores, bicycle maintenance and finances come later; the Chores page exists but is empty.
+
+It runs as:
+- a **website**, for laptops, served by a Rust server on Heroku;
+- an **Android app** (Tauri 2) on both Pixels, which loads that same website and adds phone features (GPS, background location).
+
+The owner is a web developer learning Rust, with no previous native mobile experience. Explain Android and Rust concepts plainly when they come up.
+
+## Rules for working in this repo
+
+- **Keep each `.rs` file to about 60 lines or fewer**, so it's easy to understand. Split modules rather than growing files. (This applies to Rust only; not to config, Gradle, Kotlin or Astro files, though small files are welcome everywhere.)
+- **Comment the why.** Each file starts with a comment saying what it's for.
+- **Never modify or drop the `folks`, `hangs`, `folks_at_hangs` or `facts` tables.** They belong to a retired app that will be recreated later; the data must be kept.
+- **Leave `api.js` alone.** It's a copy of the old Express server, kept for reference. Its fixes happen in the other project.
+- **Never change the Heroku app `lucas-mace-portfolio-v3`** (the portfolio site at www.lucasmace.com, which still serves the old app at /rm). It owns the JawsDB add-on that this app shares. Only touch `rm-app`.
+- **Never commit secrets:** `.env`, `household-release.jks`, `web/src-tauri/gen/android/keystore.properties`. All are git-ignored; check `git status` before committing.
+- **Database changes are new migration files**, never edits to existing ones (see Database).
+- Ask before writing test data to the real database: there is only one database, and it's the live one.
+
+## How it works
+
+```
+ Laptop browser ──────────────┐
+                              │ HTTPS
+ Android app (Tauri WebView) ─┤        ┌──────────────────────────────┐      ┌───────────────────┐
+   loads the Heroku site,     ├──────► │ Rust server (axum) on Heroku │ ───► │ JawsDB MySQL      │
+   plus phone plugins         │        │  /api/...  JSON API          │      │ (shared with the  │
+                              │        │  everything else: web/dist   │      │  portfolio app)   │
+ Background job (Kotlin) ─────┘        └──────────────────────────────┘      └───────────────────┘
+   every ~15 min, app closed
+```
+
+### The server (`server/`)
+A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` placeholders), **tokio** (async), **argon2** (password hashes) and **jsonwebtoken** (login tokens).
+
+- `main.rs` loads settings, connects to the database, **runs any new migrations on startup**, and starts the server.
+- `routes/mod.rs` maps URLs to handlers, one file per area. Any URL that isn't an API route is served from `web/dist` (the built website).
+- **Login:** `POST /api/login` checks the password and returns a JWT (valid one year) plus the person's name. The old Express server still stores plain-text passwords in `users.password`; on someone's first login here, the Rust server stores an argon2 hash in `users.password_hash` and uses only that from then on.
+- **Auth on every other route:** handlers take an `AuthUser` argument (`auth/extractor.rs`). axum only calls the handler if the request has a valid `Authorization: Bearer <token>` header; otherwise it returns 401.
+- **Errors:** handlers return `Result<_, AppError>` (`error.rs`), which becomes a JSON `{ "error": "..." }` response. Internal error details are logged, never sent to the client.
+- **CORS** (`cors.rs`): allows `http://tauri.localhost`, where the app's pages come from during `tauri android dev`.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /health`, `GET /health/db` | Server and database checks (no login) |
+| `POST /api/login` | `{email, password}` → `{token, name}` |
+| `GET /api/me` | Who the token belongs to |
+| `GET /api/shopping` | Unbought items, priority first |
+| `POST /api/shopping` | Add `{item_name, quantity?, notes?, priority?}`; `added_by` comes from the login |
+| `POST /api/shopping/got` | `{ids: [...]}` marks items bought; `got_by` comes from the login |
+| `POST /api/location` | `{latitude, longitude, accuracy_m?}`; also deletes that person's reports older than 24 h |
+| `GET /api/locations` | Newest report per person |
+
+### The website (`web/`)
+**Astro**, built as static files (`npm run build` → `web/dist`). Data loads in the browser with `fetch`; there is no server-side rendering.
+
+- `layouts/Layout.astro`: page shell and styles (phone-first, automatic dark mode). Sends logged-out visitors to `/login` unless the page passes `requireAuth={false}`.
+- `pages/`: `index` (grid of buttons), `shopping`, `chores` (empty), `where` (location sharing), `login`.
+- `lib/api.ts`: `fetch` wrapper that adds the token and turns errors into exceptions. A rejected saved token logs you out.
+- `lib/auth.ts`: token and name in `localStorage`.
+- `lib/tauri.ts`: `inTauri()` tells the app from a browser; `openExternal()` opens links outside the app.
+- `lib/location.ts`: gets the position (Tauri plugin in the app, browser API on laptops) and posts it.
+- `lib/background.ts`: calls the background-location plugin.
+- Item text is always set with `textContent`, never `innerHTML`.
+
+### The Android app (`web/src-tauri/`)
+A **Tauri 2** app. In release builds it opens the Heroku site (`build.frontendDist` in `tauri.conf.json` is the Heroku URL), so **website changes reach the phones with a normal Heroku deploy**, without reinstalling. A new APK is only needed when Rust, Kotlin, plugins, permissions or Tauri config change.
+
+- `src/lib.rs` registers the plugins: `opener` (open Maps), `geolocation` (location while the app is open), and our own `background-location`.
+- `capabilities/default.json` (local pages, used in dev) and `capabilities/remote.json` (the Heroku site, used in release) list exactly what pages may ask the phone to do. A new plugin command must be added to **both**.
+- `gen/android/` is the generated Android Gradle project. It's committed, and has one manual edit: release signing in `app/build.gradle.kts`. **Re-running `tauri android init` would overwrite that edit**, so re-add it if you ever regenerate.
+
+### Background location plugin (`web/src-tauri/plugins/background-location/`)
+Our own Tauri plugin. The Rust side (`src/lib.rs`) only registers the Kotlin code; the page calls Kotlin commands directly with `invoke("plugin:background-location|<command>")`.
+
+- `BackgroundLocationPlugin.kt`: commands `start` (saves token and server address, schedules the job), `stop`, `status` (`{enabled, allTheTime}`), `settings` (opens the app's Android settings page).
+- `Schedule.kt`: Android **WorkManager** runs `LocationWorker` every 15 minutes (Android's minimum) when online, plus once immediately. The schedule survives app closes and reboots.
+- `LocationWorker.kt`: reads the location in battery-saving mode (Google's fused provider) and POSTs it to `/api/location` with the saved token.
+- `Prefs.kt`: token and server address in app-private SharedPreferences. The job runs without the web page, so it can't use the page's login.
+- `Permissions.kt`: checks location permissions. Background reports need **"Allow all the time"**, which Android only offers in Settings, not as a pop-up.
+- There is **no permanent notification**. Android may delay the job when the battery is low or the phone has been idle.
+- Logging out of the app stops background sharing.
+- New commands must also be listed in `build.rs` and `permissions/default.toml`.
+
+## Database
+
+The JawsDB MySQL database is shared with the old Express app, which is still live. **Only make additive changes** (new tables, new nullable columns) unless the old app has been retired.
+
+- Migrations live in `server/migrations/` as numbered `.sql` files. The server applies new ones on startup and records them in `_sqlx_migrations`. To change the schema, **add a new file** (e.g. `20270105120000_create_chores_v2.sql`); never edit one that has already run.
+- `users`: `email_address`, `password` (plain text, for the old app), `password_hash` (argon2), `display_name` (`ENUM('Risa','Mace')`). Account 1 is Mace, account 3 is Risa, and account 2 is an old test account with no `display_name`, so it can't log in here.
+- `shopping_list`: `added_by` and `got_by` are `ENUM('Risa','Mace')`. `date_complete` defaults to MySQL's "zero date" `0000-00-00 00:00:00`, which Rust's date types reject: don't select it without handling it (e.g. `NULLIF`).
+- `locations`: one row per report; only the last 24 hours per person are kept.
+- ENUM columns are selected with `CAST(col AS CHAR)` so they map to a Rust `String`.
+- **JawsDB's free plan is limited to 5 MB**, so avoid tables that grow without limit.
+
+## Local development
+
+**One-time setup** (already done on this Mac): Rust, Node, Android Studio with SDK, NDK and command-line tools, Rust Android targets, and these lines in `~/.zshrc`: `JAVA_HOME` (Android Studio's bundled Java), `ANDROID_HOME`, `NDK_HOME`, and `platform-tools` on `PATH`. A terminal opened before those were added won't find `adb`; run `source ~/.zshrc`.
+
+**`.env`** (copy `.env.example`): `DATABASE_URL` (same as Heroku's `JAWSDB_URL`), `PORT=3000` (the web server's port, *not* MySQL's 3306), and `JWT_SECRET`. It's the **live** database.
+
+**Run the server:** `cargo run -p server` from the repo root → http://localhost:3000. It serves `web/dist`, so run `npm run build` in `web/` first to see current pages.
+
+**Work on the website:** with the server running, `cd web && npm run dev` → http://localhost:4321. Pages reload as you edit, and `/api` is forwarded to the Rust server.
+
+**Run the app on a phone with live reload:**
+1. Plug in a Pixel with USB debugging on; `adb devices` should list it.
+2. Tab 1: `cargo run -p server`.
+3. Tab 2: `cd web && npm run tauri android dev`. Pick the Wi-Fi address if asked; the phone must be on the same Wi-Fi.
+
+This installs a separate **debug** app (`com.lucasmace.household.debug`) next to the real one. In dev the page comes from `tauri.localhost`, and Android drops POST bodies sent to that address, so the dev command sets `PUBLIC_API_URL` to the Mac's address. Live reload connects to the Mac on port 1421 (see `astro.config.mjs`). The debug app's background job also reports to the Mac, so it only works while the server is running.
+
+**Phone logs:** `adb logcat -s BackgroundLocation` shows background reports; pages' console errors appear as `Tauri/Console` in the dev terminal.
+
+**Checks before committing:** `cargo build -p server` (no warnings), and `npx astro check` plus `npm run build` in `web/`.
+
+## Adding a feature (e.g. chores)
+
+1. **Database:** a new migration file in `server/migrations/`.
+2. **Server:** a module `server/src/chores/` with `mod.rs` (types, validation) and `queries.rs` (SQL); handlers in `server/src/routes/chores.rs` taking `AuthUser`; routes in `routes/mod.rs`; the module declared in `main.rs`. Copy the shopping list's pattern, and keep files around 60 lines.
+3. **Website:** fill in `web/src/pages/chores.astro`, with components in `web/src/components/` and a TypeScript type matching the Rust struct. New sections get a tile in the `sections` list in `pages/index.astro`.
+4. **Deploy:** commit, then `git push heroku master`. The phones pick it up the next time the app opens; no new APK is needed unless phone features changed.
+5. **Offline reminders** (planned for chores) would be local notifications scheduled on the phone (Tauri's notification plugin), so they work without internet. That needs a new APK.
+
+## Deploying the server
+
+Heroku app **`rm-app`**: https://rm-app-eeb931f0755b.herokuapp.com. It uses the container stack (`heroku.yml` + `Dockerfile`), a **Basic** dyno (never sleeps; Eco would sleep and use the portfolio's shared hours), and the JawsDB add-on attached from the portfolio app.
+
+```
+git push origin master
+git push heroku master
+```
+
+The Dockerfile builds the Astro site, compiles the server (`cargo build --release -p server`), and copies only the results into a small image. The first build after dependency changes takes several minutes. Config vars: `JAWSDB_URL` (from the attachment), `JWT_SECRET` (different from the local one, so local and live logins aren't interchangeable). Check with `/health/db` after deploying.
+
+## Building the app and installing it on phones
+
+### Build the APK
+Increase `version` in `web/src-tauri/tauri.conf.json` first for an update (e.g. `0.1.0` → `0.2.0`), then:
+```
+cd web
+npm run tauri android build -- --apk --target aarch64
+```
+The output is `web/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`. `aarch64` is the Pixels' processor. The first build takes 10–15 minutes. (In Claude's sandbox, release builds get killed unless run in the background with `CARGO_BUILD_JOBS=1`.)
+
+**Signing:** release builds are signed with `household-release.jks` in the repo root. Its password is in `web/src-tauri/gen/android/keystore.properties`. Both are git-ignored, and the owner keeps a backup. **Updates must be signed with the same key**: if it's lost, the app has to be uninstalled and reinstalled on both phones.
+
+### Install on your own phone (USB)
+```
+adb install -r web/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+```
+`-r` replaces an installed copy and keeps its data. If the debug app is also installed and you don't need it, remove it with `adb uninstall com.lucasmace.household.debug`.
+
+### Install on Risa's phone (no cable)
+1. Send the APK file, e.g. share it from Google Drive or attach it to a message.
+2. On the phone, download it and open it from **Files** or the download notification.
+3. When asked, allow **Install unknown apps** for the app it was opened from, go back, and tap **Install** (or **Update**).
+4. If Google Play Protect warns that the app is unknown, tap **More details → Install anyway**. It's only unknown because it isn't from the Play Store.
+
+### After the first install, on each phone
+1. Open **Household** and log in with your usual email and password.
+2. Go to **Where are we** and turn on **Share my location in the background**. Allow location when asked.
+3. Tap **Open settings** → **Permissions** → **Location** → **Allow all the time**, then return to the app.
+
+Updates installed over the old version keep the login and settings.
+
+## Troubleshooting
+
+- **`could not bind port` / Address already in use:** another server is already running (often in another terminal), or `PORT` in `.env` is wrong (it must not be 3306).
+- **`adb: command not found`:** that terminal predates the `~/.zshrc` changes; run `source ~/.zshrc`.
+- **Login gives 400 in `tauri android dev`:** requests are going to the relative `/api` from `tauri.localhost`; the dev command must set `PUBLIC_API_URL` (see `beforeDevCommand` in `tauri.conf.json`).
+- **"failed to connect to websocket" in the dev terminal:** live reload can't reach the Mac. Check the phone is on the same Wi-Fi and macOS allowed `node` to accept connections.
+- **A plugin call fails with a permissions error:** the command is missing from `capabilities/default.json` or `remote.json` (or from the plugin's `permissions/default.toml`).
+- **Background location never updates:** check the toggle says "On", location is set to "Allow all the time", and `adb logcat -s BackgroundLocation`. Android may hold jobs back for a while on a phone that's idle or low on battery.

@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Manual edit: Jackson (JSON, used by Tauri) mentions these desktop-Java classes, which
+# Android doesn't have and never needs. R8's compatible mode (gradle.properties) stops the
+# build over them unless told they're fine to skip.
+-dontwarn java.beans.ConstructorProperties
+-dontwarn java.beans.Transient

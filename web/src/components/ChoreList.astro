@@ -78,6 +78,8 @@
   const status = document.querySelector<HTMLParagraphElement>('#chores-status')!;
   const template = document.querySelector<HTMLTemplateElement>('#chore-row')!;
   const me = getName() ?? '';
+  // An error to show after the list reloads (the reload would otherwise clear it at once).
+  let pendingError = '';
   const other = me === 'Mace' ? 'Risa' : 'Mace';
 
   function toRow(chore: Chore): HTMLLIElement {
@@ -113,14 +115,14 @@
     try {
       const result = await api<{ points: number }>(`/api/chores/${chore.id}/done`, {
         method: 'POST',
-        body: JSON.stringify({ done_by: doneBy }),
+        body: { done_by: doneBy }, // api() turns this into JSON
       });
       const text = doneBy === me ? `+${result.points}` : `+${result.points} ${doneBy}`;
       const plus = Object.assign(document.createElement('span'), { className: 'plus', textContent: text });
       row.append(plus);
       setTimeout(choresChanged, 900); // let the "+15" float away first
     } catch (e) {
-      status.textContent = (e as Error).message;
+      pendingError = (e as Error).message;
       choresChanged();
     }
   }
@@ -130,7 +132,7 @@
     try {
       await api(`/api/chores/${chore.id}`, { method: 'DELETE' });
     } catch (e) {
-      status.textContent = (e as Error).message;
+      pendingError = (e as Error).message;
     }
     choresChanged();
   }
@@ -143,7 +145,8 @@
         section.querySelector('ul')!.replaceChildren(...mine.map(toRow));
         section.hidden = mine.length === 0;
       });
-      status.textContent = chores.length ? '' : 'No chores. Enjoy it while it lasts.';
+      status.textContent = pendingError || (chores.length ? '' : 'No chores. Enjoy it while it lasts.');
+      pendingError = '';
       scheduleChoreReminders(chores).catch(() => {}); // the list changed, so update reminders
     } catch (e) {
       status.textContent = (e as Error).message;

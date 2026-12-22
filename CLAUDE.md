@@ -94,7 +94,7 @@ A **Tauri 2** app. In release builds it opens the Heroku site (`build.frontendDi
 - `capabilities/default.json` (local pages, used in dev) and `capabilities/remote.json` (the Heroku site, used in release) list exactly what pages may ask the phone to do. A new plugin command must be added to **both**.
 - The app is called **RM** on the phone (`productName` in `tauri.conf.json`, and `gen/android/app/src/main/res/values/strings.xml`, which isn't regenerated automatically). Its package ID stays `com.lucasmace.household`: changing that would make Android treat it as a different app.
 - **Icon:** a black "RM" monogram on white, drawn as shapes in `icons/source/rm-icon.svg`. After editing it, regenerate every size (including Android's adaptive icon in `gen/android/.../res/mipmap-*`) with `npm run tauri icon src-tauri/icons/source/rm-icon.svg` in `web/`, then build a new APK. Keep the letters inside the middle ~55%, because Pixels crop app icons to a circle. The website's `public/favicon.svg` is the same design with bigger letters; update it to match.
-- `gen/android/` is the generated Android Gradle project. It's committed, and has two manual edits: release signing in `app/build.gradle.kts`, and the `USE_EXACT_ALARM` permission in `app/src/main/AndroidManifest.xml`. **Re-running `tauri android init` would overwrite them**, so re-add them if you ever regenerate.
+- `gen/android/` is the generated Android Gradle project. It's committed, and has these manual edits: release signing in `app/build.gradle.kts`; the `USE_EXACT_ALARM` permission in `app/src/main/AndroidManifest.xml`; `android.enableR8.fullMode=false` in `gradle.properties` (R8's newer "full mode" deleted code that libraries create by name, so the release app crashed on launch); and two `-dontwarn java.beans...` lines in `app/proguard-rules.pro`, which that mode needs. **Re-running `tauri android init` would overwrite them**, so re-add them if you ever regenerate.
 
 ### Notifications
 Tauri's notification plugin is in the app (since 0.1.1), so new notification features are **website code** and ship with a Heroku deploy, without a new APK.
@@ -125,7 +125,7 @@ Despite the name, it now runs both background tasks: location sharing and activi
 - There is **no permanent notification**. Android may delay the job when the battery is low or the phone has been idle.
 - Logging out of the app stops background sharing and alerts.
 - New commands must also be listed in `build.rs` and `permissions/default.toml`.
-- **Release builds shrink the code with R8**, which deletes anything it thinks is unused. WorkManager creates `BackgroundWorker` by name at run time, so `android/consumer-rules.pro` keeps it; without that rule the release job silently does nothing (debug builds aren't shrunk, so live reload won't show it). A new class that Android or WorkManager creates by name needs a rule there too.
+- **Release builds shrink the code with R8**, which deletes anything it thinks is unused. If a release APK crashes or does nothing where the dev app works, suspect R8 first: `adb logcat -b crash` usually shows a `NoSuchMethodException` or `ClassNotFoundException`. WorkManager creates `BackgroundWorker` by name at run time, so `android/consumer-rules.pro` keeps it; without that rule the release job silently does nothing (debug builds aren't shrunk, so live reload won't show it). A new class that Android or WorkManager creates by name needs a rule there too.
 
 ## Database
 

@@ -1,0 +1,110 @@
+---
+// Form for adding a bike, and for editing one (a bike's Edit button fills it in).
+// Editing can also retire a bike, or delete one that has no work history.
+---
+
+<details id="bike-form-panel">
+  <summary id="bike-form-title">Add a bike</summary>
+  <form id="bike-form">
+    <label>Who owns it
+      <select name="owner"><option>Mace</option><option>Risa</option></select>
+    </label>
+    <label>Year <input name="year" type="number" min="1900" max="2100" inputmode="numeric" /></label>
+    <label>Brand <input name="brand" maxlength="60" required placeholder="Surly" /></label>
+    <label>Model <input name="model" maxlength="60" required placeholder="Cross-Check" /></label>
+    <label>Nickname <input name="nickname" maxlength="60" placeholder="Optional" /></label>
+    <label>Colour <input name="color" maxlength="40" placeholder="Optional" /></label>
+    <label class="wide">Serial number <input name="serial_number" maxlength="60" placeholder="Optional" /></label>
+    <label class="wide check" id="bike-retired-field" hidden><input type="checkbox" name="retired" /> Retired (sold or no longer ridden: hidden, history kept)</label>
+    <p id="bike-form-error" class="error wide" role="alert"></p>
+    <button type="submit" id="bike-form-submit">Add bike</button>
+    <button type="button" id="bike-form-cancel" class="quiet" hidden>Cancel</button>
+    <button type="button" id="bike-form-delete" class="quiet delete" hidden>Delete bike</button>
+  </form>
+</details>
+
+<style>
+  details { margin-bottom: 1rem; padding: 0.6rem 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.75rem; }
+  label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  label[hidden], button[hidden] { display: none; }
+  label.check { display: flex; align-items: center; gap: 0.5rem; }
+  label.check input { width: auto; }
+  .wide, #bike-form-submit { grid-column: 1 / -1; }
+  form.editing #bike-form-submit { grid-column: auto; }
+  #bike-form-error:empty { display: none; }
+  .delete { color: var(--danger); grid-column: 1 / -1; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { getName } from '../../lib/auth';
+  import type { Bike } from '../../lib/bikes/types';
+
+  const panel = document.querySelector<HTMLDetailsElement>('#bike-form-panel')!;
+  const form = document.querySelector<HTMLFormElement>('#bike-form')!;
+  const error = document.querySelector<HTMLParagraphElement>('#bike-form-error')!;
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+  const show = (selector: string, visible: boolean) => (document.querySelector<HTMLElement>(selector)!.hidden = !visible);
+  const TEXT_FIELDS = ['brand', 'model', 'nickname', 'color', 'serial_number'] as const;
+  let editing: Bike | null = null;
+
+  function reset() {
+    editing = null;
+    form.reset();
+    field('owner').value = getName() ?? 'Mace';
+    form.classList.remove('editing');
+    document.querySelector('#bike-form-title')!.textContent = 'Add a bike';
+    document.querySelector('#bike-form-submit')!.textContent = 'Add bike';
+    ['#bike-form-cancel', '#bike-form-delete', '#bike-retired-field'].forEach((selector) => show(selector, false));
+    error.textContent = '';
+  }
+
+  // A bike's Edit button sends this event with the bike.
+  document.addEventListener('edit-bike', (event) => {
+    const bike = (event as CustomEvent<Bike>).detail;
+    reset();
+    editing = bike;
+    field('owner').value = bike.owner;
+    field('year').value = bike.year ? String(bike.year) : '';
+    for (const name of TEXT_FIELDS) field(name).value = bike[name] ?? '';
+    field('retired').checked = bike.retired;
+    form.classList.add('editing');
+    document.querySelector('#bike-form-title')!.textContent = 'Edit bike';
+    document.querySelector('#bike-form-submit')!.textContent = 'Save';
+    ['#bike-form-cancel', '#bike-form-delete', '#bike-retired-field'].forEach((selector) => show(selector, true));
+    panel.open = true;
+    panel.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body: Record<string, unknown> = { owner: field('owner').value, retired: field('retired').checked };
+    body.year = field('year').value ? Number(field('year').value) : null;
+    for (const name of TEXT_FIELDS) body[name] = field(name).value;
+    try {
+      await api(editing ? `/api/bikes/${editing.id}` : '/api/bikes', { method: editing ? 'PUT' : 'POST', body });
+      reset();
+      panel.open = false;
+      document.dispatchEvent(new Event('bikes-changed'));
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+
+  document.querySelector('#bike-form-cancel')!.addEventListener('click', () => ((panel.open = false), reset()));
+  document.querySelector('#bike-form-delete')!.addEventListener('click', async () => {
+    if (!editing || !confirm(`Delete this bike? (Only possible if it has no work history.)`)) return;
+    try {
+      await api(`/api/bikes/${editing.id}`, { method: 'DELETE' });
+      reset();
+      panel.open = false;
+      document.dispatchEvent(new Event('bikes-changed'));
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+
+  reset();
+</script>

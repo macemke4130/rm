@@ -1,0 +1,10 @@
+- Whiteboard
+  - Both users can edit. Leave cute notes to each other.
+- Movies to see
+- Date ideas
+- Finances
+  - Splitwise replacement
+- Bike Shop
+  - Request work
+  - Log of work
+- Recipes

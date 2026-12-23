@@ -1,0 +1,36 @@
+---
+// A grid of big square buttons: the home page, and section home pages like the bike shop.
+interface Props {
+  tiles: { href: string; label: string; icon: string }[];
+}
+const { tiles } = Astro.props;
+---
+
+<nav class="grid">
+  {tiles.map((tile) => (
+    <a href={tile.href} class="tile">
+      <span class="icon" aria-hidden="true">{tile.icon}</span>
+      {tile.label}
+    </a>
+  ))}
+</nav>
+
+<style>
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .tile {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 0.4rem;
+    aspect-ratio: 1;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
+    text-align: center;
+  }
+  .tile:active { background: var(--line); }
+  .icon { font-size: 2.4rem; }
+</style>

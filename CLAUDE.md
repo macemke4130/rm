@@ -1,6 +1,6 @@
 # RM (household app)
 
-A household tracker for two people (Mace and Risa). It has a **shopping list**, **chores** (with points and 7am reminders) and **location sharing**. Bicycle maintenance and finances come later.
+A household tracker for two people (Mace and Risa). It has a **shopping list**, **chores** (with points and 7am reminders), a **bike shop** (repair tickets for our bikes) and **location sharing**. Finances come later (see `todo.md`).
 
 It runs as:
 - a **website**, for laptops, served by a Rust server on Heroku;
@@ -59,12 +59,21 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `POST /api/location` | `{latitude, longitude, accuracy_m?}`; also deletes that person's reports older than 24 h |
 | `GET /api/locations` | Newest report per person |
 | `GET /api/events?after=<id>` | `{latest_id, events: [{id, message}]}`: what the *other* person did after event `id` (at most 20). Without `after`, only `latest_id` |
+| `GET /api/bikes`, `POST /api/bikes` | All bikes (retired last); add `{owner, brand, model, year?, serial_number?, nickname?, color?}` |
+| `PUT /api/bikes/{id}`, `DELETE /api/bikes/{id}` | Edit (same fields plus `retired`); delete only a bike with no tickets |
+| `GET /api/bikes/{id}/tickets` | One bike's work history, newest first |
+| `GET /api/bike-tasks`, `POST /api/bike-tasks`, `DELETE /api/bike-tasks/{id}` | The labor list; add `{name, category?}` (an existing name gets the new category); delete only unused tasks |
+| `GET /api/bike-tickets`, `POST /api/bike-tickets` | The repair queue (unfinished tickets); create `{bike_id, notes?, needed_by?, labor: [{name, note?}], notify?}` (`notify` defaults to true) |
+| `GET`/`PUT`/`DELETE /api/bike-tickets/{id}` | One ticket; edit `{bike_id, notes, needed_by}` or delete, both only while not done |
+| `POST /api/bike-tickets/{id}/status` | `{status: "open"\|"in_progress"\|"done", done_by?, notify?}`; done records who and when, reopening clears it |
+| `POST /api/bike-tickets/{id}/labor` | Add a labor item `{name, note?}` to an unfinished ticket |
+| `POST /api/bike-labor/{id}`, `DELETE /api/bike-labor/{id}` | Tick an item `{done: true/false}` (the first tick moves an open ticket to in progress); remove it |
 
 ### The website (`web/`)
 **Astro**, built as static files (`npm run build` → `web/dist`). Data loads in the browser with `fetch`; there is no server-side rendering.
 
 - `layouts/Layout.astro`: page shell and styles (phone-first, automatic dark mode). Sends logged-out visitors to `/login` unless the page passes `requireAuth={false}`.
-- `pages/`: `index` (grid of buttons), `shopping`, `chores`, `where` (location sharing), `settings` (notifications), `login`.
+- `pages/`: `index` (grid of buttons, `components/TileGrid.astro`), `shopping`, `chores`, `bikes/` (the bike shop, see below), `where` (location sharing), `settings` (notifications), `login`. `PageHeader` takes an optional `back` link for pages inside a section.
 - `lib/api.ts`: `fetch` wrapper that adds the token and turns errors into exceptions. A rejected saved token logs you out.
 - `lib/auth.ts`: token and name in `localStorage`.
 - `lib/tauri.ts`: `inTauri()` tells the app from a browser; `openExternal()` opens links outside the app.
@@ -72,7 +81,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 - `lib/background.ts`: calls the background-location plugin.
 - `lib/activity.ts`: `ensureActivityAlerts()` switches on activity alerts in the background job (see Notifications).
 - `layouts/Layout.astro` runs two phone tasks on every logged-in page load: `refreshRemindersIfStale()` and `ensureActivityAlerts()`. Both do nothing in a browser.
-- Item text is always set with `textContent`, never `innerHTML`.
+- Item text is always set with `textContent`, never `innerHTML`. The one exception is bike ticket notes, which are formatted HTML that the server cleans before storing (`server/src/bikes/notes.rs`).
 
 ### Chores
 **Each row in `chores` is one occurrence.** Finishing sets `done_by` and `date_complete`; if the chore repeats, the server inserts the next occurrence in the same transaction (`server/src/chores/finish.rs`, with `SELECT ... FOR UPDATE` so two phones can't both finish it). Only one occurrence of a recurring chore exists at a time, so the list never shows a pile of future "Take out trash".
@@ -86,6 +95,19 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 - Anyone can do any chore (no assignment). Tapping **Finished** asks "Done by: Me / <other person>", so you can tick off a chore the other person did and they get the points.
 - **Page:** points panel ("Your points" / the other person's), a collapsible form (`components/ChoreForm.astro`, for adding, and for editing when a chore's Edit button sends an `edit-chore` event), then Overdue (on fire: `components/chore-fire.css`, calmer with "reduce motion"), Today and Upcoming. Grouping is by day at home, in `lib/chores.ts`.
 - **Reminders** (`lib/reminders.ts`): on the phone, for the next 7 mornings at 7am, one "Chores due today" and one "🔥 N overdue chores" notification, with fixed ids (2000+day, 3000+day) so each run replaces the last. They're rescheduled when the chores page loads or changes, when notifications are turned on, and on any page load if the last run was over 30 minutes ago. Both phones get them.
+
+### Bike shop
+Repair tickets for our bikes. Pages are in `web/src/pages/bikes/`, a grid like the home page: **Repair queue**, **Request work**, **Bikes**, **Labor list**, plus `bike/?id=` (one bike and its history). The server code is `server/src/bikes/` (one small file per job) and `routes/bike*.rs`.
+
+- **Bikes** belong to Mace or Risa, and either person can request or do work on any bike. Retiring a bike (in its edit form) hides it but keeps its history; only a bike with no tickets can be deleted.
+- **A ticket** is a bike, formatted notes, an optional needed-by date, and **labor** line items. Statuses: open → in progress → done. Items are ticked off one at a time (recording who and when), and the first tick moves an open ticket to in progress. **Done** asks "Done by: Me / <other person>", like chores. A done ticket can be reopened, but not edited or deleted.
+- **Labor list:** `bike_tasks` is a shared list of common tasks, by category. A new name typed on a ticket is added automatically (under "Other"); the Labor list page sets categories. Seeded with 17 common tasks.
+- **Parts:** each ticket shows a Parts section, which will come from a **shop inventory** built later. There is no parts table yet.
+- **Notes** use a small toolbar (`components/bikes/RichText.astro`: bold, italic, underline, lists, links; no images, because of the 5 MB database). The server keeps only those tags with **ammonia** (`bikes/notes.rs`, tested in `notes_tests.rs`), so nothing harmful reaches the other person's page.
+- **Queue order:** by needed-by date (soonest first), then undated work, oldest first. There's no priority field: the date is the priority.
+- **Alerts:** creating a ticket ("Mace requested work on Risa's Surly Cross-Check: Lube chain") and finishing one go through activity alerts. Each has a checkbox, ticked by default: "Send notification of assigned bike" on the Request work form, and "Send notification of finished bike" next to Done by. Unticked, the page sends `notify: false` and no alert is recorded. Editing a ticket never alerts.
+- **Reminders** (`lib/bikes/reminders.ts`): opt in on the Settings page (stored per phone). At 7am on the needed-by day, and every morning after until it's done, one "🚲 Bike work needed" notification, ids 4000 + day.
+- Ticket cards are drawn by `lib/bikes/ticket-card.ts` (styles in `ticket-card.css`), shared by the queue and the bike page.
 
 ### The Android app (`web/src-tauri/`)
 A **Tauri 2** app. In release builds it opens the Heroku site (`build.frontendDist` in `tauri.conf.json` is the Heroku URL), so **website changes reach the phones with a normal Heroku deploy**, without reinstalling. A new APK is only needed when Rust, Kotlin, plugins, permissions or Tauri config change.
@@ -136,6 +158,7 @@ The JawsDB MySQL database is shared with the old Express app, which is still liv
 - `shopping_list`: `added_by` and `got_by` are `ENUM('Risa','Mace')`. `date_complete` defaults to MySQL's "zero date" `0000-00-00 00:00:00`, which Rust's date types reject: don't select it without handling it (e.g. `NULLIF`).
 - `locations`: one row per report; only the last 24 hours per person are kept.
 - `events`: activity alerts (`user_id`, `message`, `created_at`); rows older than 7 days are deleted when new ones are added.
+- Bike shop: `bikes`, `bike_tickets` (status ENUM `open`/`in_progress`/`done`, `needed_by` DATE), `bike_ticket_labor` (deleted with its ticket) and `bike_tasks` (unique `name`).
 - ENUM columns are selected with `CAST(col AS CHAR)` so they map to a Rust `String`.
 - **JawsDB's free plan is limited to 5 MB**, so avoid tables that grow without limit.
 
@@ -160,10 +183,10 @@ This installs a separate **debug** app (`com.lucasmace.household.debug`) next to
 
 **Checks before committing:** `cargo build -p server` (no warnings), `cargo test -p server`, and `npx astro check` plus `npm run build` in `web/`.
 
-## Adding a feature (e.g. bike maintenance)
+## Adding a feature (e.g. finances)
 
 1. **Database:** a new migration file in `server/migrations/`.
-2. **Server:** a module like `server/src/bikes/` with `mod.rs` (types, validation) and `queries.rs` (SQL); handlers in `server/src/routes/bikes.rs` taking `AuthUser`; routes in `routes/mod.rs`; the module declared in `main.rs`. Copy the shopping list's or chores' pattern, and keep files around 60 lines.
+2. **Server:** a module like `server/src/finances/` with `mod.rs` (types, validation) and `queries.rs` (SQL); handlers in `server/src/routes/finances.rs` taking `AuthUser`; routes in `routes/mod.rs`; the module declared in `main.rs`. Copy the shopping list's, chores' or bike shop's pattern, and keep files around 60 lines.
 3. **Website:** a new page in `web/src/pages/`, components in `web/src/components/`, and a TypeScript type matching the Rust struct. New sections get a tile in the `sections` list in `pages/index.astro`.
 4. **Deploy:** commit, then `git push heroku master`. The phones pick it up the next time the app opens; no new APK is needed unless phone features changed.
 5. **Reminders:** schedule them on the phone with `notifyAt()` from `lib/notifications.ts`, as `lib/reminders.ts` does for chores. Use your own fixed range of ids. This is website code: no new APK needed.

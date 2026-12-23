@@ -1,5 +1,6 @@
 // Entry point: load settings, connect to the database, start the web server.
 mod auth;
+mod bikes;
 mod chores;
 mod config;
 mod cors;

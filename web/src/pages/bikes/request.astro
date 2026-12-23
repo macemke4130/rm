@@ -1,0 +1,150 @@
+---
+// Request work: a new ticket, or editing one (/bikes/request/?id=12).
+// /bikes/request/?bike=3 starts with that bike chosen.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import RichText from '../../components/bikes/RichText.astro';
+import LaborPicker from '../../components/bikes/LaborPicker.astro';
+---
+
+<Layout title="Request work">
+  <PageHeader title="Request work" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <form id="ticket-form">
+    <label>Bike <select name="bike_id" required></select></label>
+    <p id="no-bikes" class="muted" hidden>No bikes yet: <a href="/bikes/list/">add one first</a>.</p>
+    <label>Needed by <input type="date" name="needed_by" /></label>
+    <p class="muted hint">Leave blank if there's no rush.</p>
+    <div class="field"><span>Notes</span><RichText id="ticket-notes" /></div>
+
+    <section>
+      <h2>Labor</h2>
+      <ul id="labor-list"></ul>
+      <LaborPicker />
+    </section>
+    <section>
+      <h2>Parts</h2>
+      <p class="muted">Parts will come from the shop inventory (not built yet).</p>
+    </section>
+
+    <label class="check" id="notify-field"><input type="checkbox" name="notify" checked /> Send notification of assigned bike</label>
+    <p id="ticket-error" class="error" role="alert"></p>
+    <button type="submit" id="ticket-submit">Request work</button>
+  </form>
+</Layout>
+
+<style>
+  form { display: grid; gap: 0.75rem; }
+  label, .field { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  .hint { margin: -0.5rem 0 0; font-size: 0.8rem; }
+  section { display: grid; gap: 0.5rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  h2 { font-size: 1rem; margin: 0; }
+  section p { margin: 0; font-size: 0.9rem; }
+  #labor-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+  #labor-list:empty { display: none; }
+  #labor-list :global(li) { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  #labor-list :global(.note) { font-size: 0.8rem; }
+  #ticket-error:empty, #no-bikes[hidden], .check[hidden] { display: none; }
+  label.check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.95rem; }
+  label.check input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { bikeName, loadBikes, PEOPLE, type Ticket } from '../../lib/bikes/types';
+
+  const params = new URLSearchParams(location.search);
+  const editId = params.get('id') ? Number(params.get('id')) : null;
+  const form = document.querySelector<HTMLFormElement>('#ticket-form')!;
+  const bikeSelect = form.elements.namedItem('bike_id') as HTMLSelectElement;
+  const neededBy = form.elements.namedItem('needed_by') as HTMLInputElement;
+  const notes = document.querySelector<HTMLDivElement>('#ticket-notes')!;
+  const laborList = document.querySelector<HTMLUListElement>('#labor-list')!;
+  const error = document.querySelector<HTMLParagraphElement>('#ticket-error')!;
+  // New tickets keep their labor here until saved. Edits save each change straight away.
+  let newLabor: { name: string; note: string | null }[] = [];
+
+  function laborRow(name: string, note: string | null, done: boolean, remove: () => void) {
+    const row = document.createElement('li');
+    const text = document.createElement('span');
+    text.textContent = (done ? '✓ ' : '') + name;
+    if (note) text.append(Object.assign(document.createElement('div'), { className: 'note muted', textContent: note }));
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Remove' });
+    button.addEventListener('click', remove);
+    row.append(text, button);
+    return row;
+  }
+
+  function showNewLabor() {
+    laborList.replaceChildren(...newLabor.map((item, index) =>
+      laborRow(item.name, item.note, false, () => (newLabor.splice(index, 1), showNewLabor())),
+    ));
+  }
+
+  function showTicketLabor(ticket: Ticket) {
+    laborList.replaceChildren(...ticket.labor.map((item) =>
+      laborRow(item.name, item.note, Boolean(item.done_by), () => editLabor(() => api<Ticket>(`/api/bike-labor/${item.id}`, { method: 'DELETE' }))),
+    ));
+  }
+
+  // Runs a labor change on the ticket being edited, then shows its labor again.
+  async function editLabor(change: () => Promise<unknown>) {
+    try {
+      await change();
+      showTicketLabor(await api<Ticket>(`/api/bike-tickets/${editId}`));
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  }
+
+  document.querySelector('#labor-picker')!.addEventListener('labor-picked', (event) => {
+    const item = (event as CustomEvent<{ name: string; note: string | null }>).detail;
+    if (!editId) return void (newLabor.push(item), showNewLabor());
+    editLabor(() => api(`/api/bike-tickets/${editId}/labor`, { method: 'POST', body: item }));
+  });
+
+  async function setup() {
+    const bikes = (await loadBikes()).filter((bike) => !bike.retired);
+    const groups = PEOPLE.map((owner) => {
+      const group = Object.assign(document.createElement('optgroup'), { label: `${owner}'s bikes` });
+      group.append(...bikes.filter((bike) => bike.owner === owner).map((bike) => new Option(bikeName(bike), String(bike.id))));
+      return group;
+    });
+    bikeSelect.replaceChildren(new Option('Choose a bike…', ''), ...groups.filter((group) => group.children.length));
+    document.querySelector<HTMLElement>('#no-bikes')!.hidden = bikes.length > 0;
+    if (params.get('bike')) bikeSelect.value = params.get('bike')!;
+    if (!editId) return;
+
+    const ticket = await api<Ticket>(`/api/bike-tickets/${editId}`);
+    document.querySelector('h1')!.textContent = document.title = 'Edit work';
+    document.querySelector('#ticket-submit')!.textContent = 'Save changes';
+    document.querySelector<HTMLElement>('#notify-field')!.hidden = true; // edits don't send alerts
+    bikeSelect.value = String(ticket.bike_id);
+    neededBy.value = ticket.needed_by ?? '';
+    notes.innerHTML = ticket.notes ?? ''; // cleaned by the server
+    showTicketLabor(ticket);
+    if (ticket.status === 'done') {
+      error.textContent = 'This work is done. Reopen it from the queue or the bike page to change it.';
+      form.querySelectorAll('button, input, select').forEach((input) => ((input as HTMLInputElement).disabled = true));
+    }
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    error.textContent = '';
+    const body = {
+      bike_id: Number(bikeSelect.value),
+      needed_by: neededBy.value || null,
+      notes: notes.textContent?.trim() ? notes.innerHTML : null,
+      labor: editId ? [] : newLabor,
+      notify: (form.elements.namedItem('notify') as HTMLInputElement).checked,
+    };
+    try {
+      const saved = await api<Ticket>(editId ? `/api/bike-tickets/${editId}` : '/api/bike-tickets', { method: editId ? 'PUT' : 'POST', body });
+      location.href = editId ? document.referrer || '/bikes/queue/' : `/bikes/queue/#ticket-${saved.id}`;
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+
+  setup().catch((e) => (error.textContent = (e as Error).message));
+</script>

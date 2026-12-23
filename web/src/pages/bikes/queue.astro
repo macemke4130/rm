@@ -1,0 +1,64 @@
+---
+// The repair queue: unfinished tickets, by needed-by date (undated last), then oldest.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+---
+
+<Layout title="Repair queue">
+  <PageHeader title="Repair queue" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <div class="top">
+    <div class="filters" role="group" aria-label="Whose bikes">
+      <button type="button" data-owner="" class="on">All</button>
+      <button type="button" data-owner="Mace">Mace's</button>
+      <button type="button" data-owner="Risa">Risa's</button>
+    </div>
+    <a href="/bikes/request/" class="request">＋ Request work</a>
+  </div>
+  <p id="queue-status" class="muted" role="status">Loading…</p>
+  <div id="queue"></div>
+</Layout>
+
+<style>
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.9rem; }
+  .filters { display: flex; gap: 0.3rem; }
+  .filters button { padding: 0.35rem 0.75rem; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 1rem; font-size: 0.9rem; }
+  .filters button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .request { font-weight: 600; text-decoration: none; white-space: nowrap; }
+  #queue-status:empty { display: none; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { scheduleBikeReminders } from '../../lib/bikes/reminders';
+  import { ticketCard } from '../../lib/bikes/ticket-card';
+  import { loadBikes, type Ticket } from '../../lib/bikes/types';
+
+  const status = document.querySelector<HTMLParagraphElement>('#queue-status')!;
+  const queue = document.querySelector<HTMLDivElement>('#queue')!;
+  const filterButtons = document.querySelectorAll<HTMLButtonElement>('.filters button');
+  let owner = '';
+  let pendingError = ''; // shown after the reload that follows a failed action
+
+  async function load() {
+    try {
+      const [tickets, bikes] = await Promise.all([api<Ticket[]>('/api/bike-tickets'), loadBikes()]);
+      const shown = tickets.filter((ticket) => !owner || bikes.find((bike) => bike.id === ticket.bike_id)?.owner === owner);
+      const fail = (message: string) => (pendingError = message);
+      queue.replaceChildren(...shown.map((ticket) => ticketCard(ticket, bikes.find((bike) => bike.id === ticket.bike_id), load, fail)));
+      status.textContent = pendingError || (shown.length ? '' : 'Nothing in the queue. Time for a ride.');
+      pendingError = '';
+      scheduleBikeReminders(tickets).catch(() => {}); // the queue may have changed
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+  }
+
+  filterButtons.forEach((button) =>
+    button.addEventListener('click', () => {
+      owner = button.dataset.owner ?? '';
+      filterButtons.forEach((other) => other.classList.toggle('on', other === button));
+      load();
+    }),
+  );
+  load();
+</script>

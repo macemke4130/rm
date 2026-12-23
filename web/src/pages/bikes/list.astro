@@ -1,0 +1,76 @@
+---
+// Bikes: everyone's bikes, by owner, with an add/edit form. Retired bikes are folded away.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import BikeForm from '../../components/bikes/BikeForm.astro';
+---
+
+<Layout title="Bikes">
+  <PageHeader title="Bikes" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <BikeForm />
+  <p id="bikes-status" class="muted" role="status">Loading…</p>
+  <div id="bikes"></div>
+  <details id="retired" hidden>
+    <summary>Retired bikes</summary>
+    <div id="retired-list"></div>
+  </details>
+</Layout>
+
+<style>
+  #bikes-status:empty { display: none; }
+  #retired[hidden] { display: none; }
+  summary { cursor: pointer; color: var(--muted); font-weight: 600; margin-bottom: 0.5rem; }
+  #bikes :global(h2) { font-size: 1rem; color: var(--muted); margin: 1rem 0 0.5rem; }
+  :global(.bike-card) { display: grid; gap: 0.25rem; padding: 0.8rem; margin-bottom: 0.5rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  :global(.bike-card .name) { font-weight: 700; }
+  :global(.bike-card .details), :global(.bike-card .open) { font-size: 0.85rem; }
+  :global(.bike-card .links) { display: flex; gap: 1rem; align-items: center; margin-top: 0.2rem; }
+  :global(.bike-card .links a) { font-weight: 600; text-decoration: none; }
+  :global(.bike-card .links button) { padding: 0.2rem 0; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { bikeDetails, bikeName, loadBikes, PEOPLE, type Bike, type Ticket } from '../../lib/bikes/types';
+
+  const status = document.querySelector<HTMLParagraphElement>('#bikes-status')!;
+
+  function card(bike: Bike, openCount: number) {
+    const card = Object.assign(document.createElement('article'), { className: 'bike-card' });
+    const text = (className: string, value: string) => Object.assign(document.createElement('span'), { className, textContent: value });
+    card.append(text('name', bikeName(bike)));
+    if (bikeDetails(bike)) card.append(text('details muted', bikeDetails(bike)));
+    if (openCount) card.append(text('open', `🔧 ${openCount} in the queue`));
+    const links = Object.assign(document.createElement('div'), { className: 'links' });
+    const link = (label: string, href: string) => Object.assign(document.createElement('a'), { textContent: label, href });
+    links.append(link('History', `/bikes/bike/?id=${bike.id}`));
+    if (!bike.retired) links.append(link('Request work', `/bikes/request/?bike=${bike.id}`));
+    const edit = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Edit' });
+    edit.addEventListener('click', () => document.dispatchEvent(new CustomEvent('edit-bike', { detail: bike })));
+    links.append(edit);
+    card.append(links);
+    return card;
+  }
+
+  async function load() {
+    try {
+      const [bikes, queue] = await Promise.all([loadBikes(), api<Ticket[]>('/api/bike-tickets')]);
+      const open = (bike: Bike) => queue.filter((ticket) => ticket.bike_id === bike.id).length;
+      const sections = PEOPLE.flatMap((owner) => {
+        const mine = bikes.filter((bike) => bike.owner === owner && !bike.retired);
+        const heading = Object.assign(document.createElement('h2'), { textContent: `${owner}'s bikes` });
+        return mine.length ? [heading, ...mine.map((bike) => card(bike, open(bike)))] : [];
+      });
+      document.querySelector('#bikes')!.replaceChildren(...sections);
+      const retired = bikes.filter((bike) => bike.retired);
+      document.querySelector('#retired-list')!.replaceChildren(...retired.map((bike) => card(bike, 0)));
+      document.querySelector<HTMLElement>('#retired')!.hidden = retired.length === 0;
+      status.textContent = bikes.length ? '' : 'No bikes yet. Add one above.';
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+  }
+
+  document.addEventListener('bikes-changed', load);
+  load();
+</script>

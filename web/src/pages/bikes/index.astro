@@ -1,0 +1,18 @@
+---
+// Bike shop home: a grid like the main home page.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import TileGrid from '../../components/TileGrid.astro';
+
+const sections = [
+  { href: '/bikes/queue/', label: 'Repair queue', icon: '🔧' },
+  { href: '/bikes/request/', label: 'Request work', icon: '📝' },
+  { href: '/bikes/list/', label: 'Bikes', icon: '🚲' },
+  { href: '/bikes/labor/', label: 'Labor list', icon: '📋' },
+];
+---
+
+<Layout title="Bike shop">
+  <PageHeader title="Bike shop" />
+  <TileGrid tiles={sections} />
+</Layout>

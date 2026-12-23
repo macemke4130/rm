@@ -1,0 +1,82 @@
+---
+// The shared list of labor tasks, by category. Tasks typed on a ticket appear here
+// automatically (under "Other"); add one here with a category to file it properly.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+---
+
+<Layout title="Labor list">
+  <PageHeader title="Labor list" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <form id="task-form">
+    <label>Task <input name="name" maxlength="80" required placeholder="Replace brake pads: Rear" /></label>
+    <label>Category <input name="category" maxlength="40" list="categories" placeholder="Brakes" /></label>
+    <datalist id="categories"></datalist>
+    <p class="muted hint">To move a task to another category, add it again with the new category.</p>
+    <p id="task-error" class="error" role="alert"></p>
+    <button type="submit">Save task</button>
+  </form>
+  <div id="tasks"></div>
+</Layout>
+
+<style>
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 1rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  .hint, #task-error, button { grid-column: 1 / -1; margin: 0; font-size: 0.8rem; }
+  button { font-size: 1rem; }
+  #task-error:empty { display: none; }
+  #tasks :global(h2) { font-size: 1rem; color: var(--muted); margin: 1rem 0 0.4rem; }
+  #tasks :global(ul) { list-style: none; margin: 0; padding: 0; }
+  #tasks :global(li) { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import type { Task } from '../../lib/bikes/types';
+
+  const form = document.querySelector<HTMLFormElement>('#task-form')!;
+  const error = document.querySelector<HTMLParagraphElement>('#task-error')!;
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+
+  function show(tasks: Task[]) {
+    const groups = new Map<string, Task[]>();
+    for (const task of tasks) groups.set(task.category ?? 'Other', [...(groups.get(task.category ?? 'Other') ?? []), task]);
+    const sections = [...groups].flatMap(([category, list]) => {
+      const items = list.map((task) => {
+        const row = Object.assign(document.createElement('li'), { textContent: task.name });
+        const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Delete' });
+        remove.addEventListener('click', () => removeTask(task));
+        row.append(remove);
+        return row;
+      });
+      const ul = document.createElement('ul');
+      ul.append(...items);
+      return [Object.assign(document.createElement('h2'), { textContent: category }), ul];
+    });
+    document.querySelector('#tasks')!.replaceChildren(...sections);
+    const categories = [...new Set(tasks.map((task) => task.category).filter(Boolean))] as string[];
+    document.querySelector('#categories')!.replaceChildren(...categories.map((category) => new Option(category)));
+  }
+
+  async function removeTask(task: Task) {
+    if (!confirm(`Delete "${task.name}" from the list?`)) return;
+    try {
+      await api(`/api/bike-tasks/${task.id}`, { method: 'DELETE' });
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+    show(await api<Task[]>('/api/bike-tasks'));
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    error.textContent = '';
+    try {
+      show(await api<Task[]>('/api/bike-tasks', { method: 'POST', body: { name: field('name').value, category: field('category').value } }));
+      field('name').value = '';
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+
+  api<Task[]>('/api/bike-tasks').then(show).catch((e) => (error.textContent = (e as Error).message));
+</script>

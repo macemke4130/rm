@@ -1,0 +1,60 @@
+---
+// One bike: its details and its work history (/bikes/bike/?id=3).
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+---
+
+<Layout title="Bike">
+  <PageHeader title="Bike" back={{ href: '/bikes/list/', label: 'Bikes' }} />
+  <section id="bike-info">
+    <h2 id="bike-name"></h2>
+    <p id="bike-details" class="muted"></p>
+    <a id="bike-request" href="/bikes/request/">＋ Request work on this bike</a>
+  </section>
+  <h2>Work history</h2>
+  <p id="history-status" class="muted" role="status">Loading…</p>
+  <div id="history"></div>
+</Layout>
+
+<style>
+  #bike-info { margin-bottom: 1.25rem; }
+  h2 { font-size: 1.1rem; margin: 0 0 0.3rem; }
+  #bike-details { margin: 0 0 0.6rem; }
+  #bike-details:empty { display: none; }
+  #bike-request { font-weight: 600; text-decoration: none; }
+  #bike-request[hidden] { display: none; }
+  #history-status:empty { display: none; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { ticketCard } from '../../lib/bikes/ticket-card';
+  import { bikeDetails, bikeLabel, loadBikes, type Ticket } from '../../lib/bikes/types';
+
+  const id = Number(new URLSearchParams(location.search).get('id'));
+  const status = document.querySelector<HTMLParagraphElement>('#history-status')!;
+  let pendingError = '';
+
+  async function load() {
+    try {
+      const bike = (await loadBikes()).find((bike) => bike.id === id);
+      if (!bike) return void (status.textContent = 'Bike not found.');
+      document.title = bikeLabel(bike);
+      document.querySelector('#bike-name')!.textContent = bikeLabel(bike) + (bike.retired ? ' (retired)' : '');
+      document.querySelector('#bike-details')!.textContent = bikeDetails(bike);
+      const request = document.querySelector<HTMLAnchorElement>('#bike-request')!;
+      request.href = `/bikes/request/?bike=${bike.id}`;
+      request.hidden = bike.retired;
+
+      const tickets = await api<Ticket[]>(`/api/bikes/${id}/tickets`);
+      const fail = (message: string) => (pendingError = message);
+      document.querySelector('#history')!.replaceChildren(...tickets.map((ticket) => ticketCard(ticket, bike, load, fail)));
+      const done = tickets.filter((ticket) => ticket.status === 'done').length;
+      status.textContent = pendingError || (tickets.length ? `${done} done, ${tickets.length - done} to do` : 'No work yet.');
+      pendingError = '';
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+  }
+  load();
+</script>

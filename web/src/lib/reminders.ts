@@ -7,6 +7,7 @@ import { getToken } from './auth';
 import { dayKey, type Chore } from './chores';
 import { notificationsAllowed, notifyAt } from './notifications';
 import { inTauri } from './tauri';
+import { scheduleBikeReminders } from './bikes/reminders';
 
 const REMINDER_HOUR = 7;
 const DAYS_AHEAD = 7;
@@ -41,9 +42,12 @@ export async function scheduleChoreReminders(chores?: Chore[]) {
   localStorage.setItem(LAST_RUN_KEY, String(Date.now()));
 }
 
-// Called on every page load: re-schedules at most every 30 minutes, so opening the
+// Called on every page load: re-schedules chore (and bike) reminders at most every 30 minutes, so opening the
 // app keeps reminders up to date without doing the work on every tap.
 export function refreshRemindersIfStale() {
   const lastRun = Number(localStorage.getItem(LAST_RUN_KEY) ?? 0);
-  if (Date.now() - lastRun > 30 * 60_000) scheduleChoreReminders().catch(() => {});
+  if (Date.now() - lastRun > 30 * 60_000) {
+    scheduleChoreReminders().catch(() => {});
+    scheduleBikeReminders().catch(() => {}); // only does anything if turned on in Settings
+  }
 }

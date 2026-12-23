@@ -1,0 +1,64 @@
+---
+// Picks a labor task from the shared list (grouped by category), or a new one typed in,
+// plus an optional note. Sends a "labor-picked" event with { name, note }; the page
+// decides what to do with it (add it to the form, or straight to an existing ticket).
+---
+
+<div id="labor-picker">
+  <select id="labor-task" aria-label="Labor task"></select>
+  <input id="labor-new" placeholder="New task, e.g. Change tube: Rear" maxlength="80" hidden />
+  <input id="labor-note" placeholder="Note (optional)" maxlength="255" />
+  <button type="button" id="labor-add" class="secondary">Add labor</button>
+</div>
+
+<style>
+  #labor-picker { display: grid; gap: 0.5rem; }
+  #labor-picker input[hidden] { display: none; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import type { Task } from '../../lib/bikes/types';
+
+  const NEW = '__new';
+  const picker = document.querySelector<HTMLDivElement>('#labor-picker')!;
+  const select = document.querySelector<HTMLSelectElement>('#labor-task')!;
+  const newName = document.querySelector<HTMLInputElement>('#labor-new')!;
+  const note = document.querySelector<HTMLInputElement>('#labor-note')!;
+
+  async function loadTasks() {
+    const tasks = await api<Task[]>('/api/bike-tasks');
+    const groups = new Map<string, Task[]>();
+    for (const task of tasks) {
+      const category = task.category ?? 'Other';
+      groups.set(category, [...(groups.get(category) ?? []), task]);
+    }
+    const first = new Option('Choose a task…', '');
+    const options: HTMLElement[] = [first];
+    for (const [category, list] of groups) {
+      const group = document.createElement('optgroup');
+      group.label = category;
+      group.append(...list.map((task) => new Option(task.name, task.name)));
+      options.push(group);
+    }
+    options.push(new Option('＋ New task…', NEW));
+    select.replaceChildren(...options);
+  }
+
+  select.addEventListener('change', () => {
+    newName.hidden = select.value !== NEW;
+    if (!newName.hidden) newName.focus();
+  });
+
+  document.querySelector('#labor-add')!.addEventListener('click', () => {
+    const name = (select.value === NEW ? newName.value : select.value).trim();
+    if (!name) return select.value === NEW ? newName.focus() : select.focus();
+    picker.dispatchEvent(new CustomEvent('labor-picked', { detail: { name, note: note.value.trim() || null } }));
+    select.value = '';
+    newName.value = '';
+    newName.hidden = true;
+    note.value = '';
+  });
+
+  loadTasks().catch(() => {});
+</script>

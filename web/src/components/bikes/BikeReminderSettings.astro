@@ -1,0 +1,41 @@
+---
+// Opt-in 7am reminders for bike work with a needed-by date (lib/bikes/reminders.ts).
+---
+
+<section id="bike-reminders">
+  <h2>Bike work reminders</h2>
+  <label><input type="checkbox" id="bike-reminders-toggle" /> Remind me at 7am on the day bike work is needed (and after, until it's done)</label>
+  <p id="bike-reminders-status" class="muted"></p>
+</section>
+
+<style>
+  section { margin-top: 1rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+  label { display: flex; gap: 0.6rem; align-items: flex-start; font-size: 0.95rem; }
+  input { width: 1.2rem; height: 1.2rem; flex: none; margin-top: 0.1rem; accent-color: var(--accent); }
+  p { margin: 0.4rem 0 0; font-size: 0.85rem; }
+  p:empty { display: none; }
+</style>
+
+<script>
+  import { bikeRemindersOn, setBikeReminders } from '../../lib/bikes/reminders';
+  import { notificationsAllowed } from '../../lib/notifications';
+  import { inTauri } from '../../lib/tauri';
+
+  const toggle = document.querySelector<HTMLInputElement>('#bike-reminders-toggle')!;
+  const status = document.querySelector<HTMLParagraphElement>('#bike-reminders-status')!;
+
+  if (!inTauri()) {
+    toggle.disabled = true;
+    status.textContent = 'Reminders work in the RM app on your phone.';
+  } else {
+    toggle.checked = bikeRemindersOn();
+    notificationsAllowed().then((allowed) => {
+      if (!allowed) status.textContent = 'Turn on notifications above first.';
+    });
+    toggle.addEventListener('change', async () => {
+      await setBikeReminders(toggle.checked).catch(() => {});
+      status.textContent = toggle.checked ? 'On. Only for work with a needed-by date.' : '';
+    });
+  }
+</script>

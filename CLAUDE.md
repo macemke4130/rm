@@ -73,7 +73,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 **Astro**, built as static files (`npm run build` → `web/dist`). Data loads in the browser with `fetch`; there is no server-side rendering.
 
 - `layouts/Layout.astro`: page shell and styles (phone-first, automatic dark mode). Sends logged-out visitors to `/login` unless the page passes `requireAuth={false}`.
-- `pages/`: `index` (grid of buttons, `components/TileGrid.astro`), `shopping`, `chores`, `bikes/` (the bike shop, see below), `where` (location sharing), `settings` (notifications), `login`. `PageHeader` takes an optional `back` link for pages inside a section.
+- `pages/`: `index` (grid of buttons, `components/TileGrid.astro`; a tile with a `badge` id gets a count bubble, which the Bike shop tile uses for the repair queue), `shopping`, `chores`, `bikes/` (the bike shop, see below), `where` (location sharing), `settings` (notifications), `login`. `PageHeader` takes an optional `back` link for pages inside a section.
 - `lib/api.ts`: `fetch` wrapper that adds the token and turns errors into exceptions. A rejected saved token logs you out.
 - `lib/auth.ts`: token and name in `localStorage`.
 - `lib/tauri.ts`: `inTauri()` tells the app from a browser; `openExternal()` opens links outside the app.

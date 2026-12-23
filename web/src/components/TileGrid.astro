@@ -1,7 +1,8 @@
 ---
 // A grid of big square buttons: the home page, and section home pages like the bike shop.
+// A tile with a `badge` id gets a hidden count bubble; the page's script fills it in.
 interface Props {
-  tiles: { href: string; label: string; icon: string }[];
+  tiles: { href: string; label: string; icon: string; badge?: string }[];
 }
 const { tiles } = Astro.props;
 ---
@@ -11,6 +12,7 @@ const { tiles } = Astro.props;
     <a href={tile.href} class="tile">
       <span class="icon" aria-hidden="true">{tile.icon}</span>
       {tile.label}
+      {tile.badge && <span class="badge" id={tile.badge} hidden></span>}
     </a>
   ))}
 </nav>
@@ -31,6 +33,15 @@ const { tiles } = Astro.props;
     text-decoration: none;
     text-align: center;
   }
+  .tile { position: relative; }
   .tile:active { background: var(--line); }
+  .badge {
+    position: absolute; top: 0.6rem; right: 0.6rem;
+    min-width: 1.6rem; height: 1.6rem; padding: 0 0.45rem;
+    display: grid; place-items: center;
+    border-radius: 0.8rem; background: var(--danger); color: var(--card);
+    font-size: 0.85rem; font-weight: 700;
+  }
+  .badge[hidden] { display: none; }
   .icon { font-size: 2.4rem; }
 </style>

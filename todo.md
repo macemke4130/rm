@@ -4,7 +4,4 @@
 - Date ideas
 - Finances
   - Splitwise replacement
-- Bike Shop
-  - Request work
-  - Log of work
 - Recipes

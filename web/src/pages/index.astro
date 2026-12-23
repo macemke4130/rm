@@ -6,7 +6,7 @@ import TileGrid from '../components/TileGrid.astro';
 const sections = [
   { href: '/shopping/', label: 'Shopping', icon: '🛒' },
   { href: '/chores/', label: 'Chores', icon: '🧹' },
-  { href: '/bikes/', label: 'Bike shop', icon: '🚲' },
+  { href: '/bikes/', label: 'Bike shop', icon: '🚲', badge: 'bike-queue-count' },
   { href: '/where/', label: 'Where are we', icon: '📍' },
   { href: '/settings/', label: 'Settings', icon: '⚙️' },
 ];
@@ -26,8 +26,22 @@ const sections = [
 </style>
 
 <script>
-  import { getName, logout } from '../lib/auth';
+  import { api } from '../lib/api';
+  import { getName, getToken, logout } from '../lib/auth';
+  import type { Ticket } from '../lib/bikes/types';
 
   document.querySelector('#who')!.textContent = getName() ?? '';
   document.querySelector('#logout')!.addEventListener('click', logout);
+
+  // The Bike shop tile shows how many tickets are in the repair queue (open or in progress).
+  async function showQueueCount() {
+    const count = (await api<Ticket[]>('/api/bike-tickets')).length;
+    const badge = document.querySelector<HTMLSpanElement>('#bike-queue-count')!;
+    badge.textContent = String(count);
+    badge.hidden = count === 0;
+    badge.setAttribute('aria-label', `${count} in the repair queue`);
+  }
+  if (getToken()) showQueueCount().catch(() => {}); // no bubble if it can't load
+  // Coming back to this page with the Back button can show a saved copy: count again.
+  addEventListener('pageshow', (event) => event.persisted && getToken() && showQueueCount().catch(() => {}));
 </script>

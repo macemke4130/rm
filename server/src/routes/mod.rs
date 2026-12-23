@@ -1,4 +1,5 @@
 // Maps URLs to handler functions. Each handler lives in its own file.
+mod bike_distance;
 mod bike_labor;
 mod bike_tasks;
 mod bike_ticket_actions;
@@ -11,7 +12,9 @@ mod health;
 mod locations;
 mod login;
 mod me;
+mod rides;
 mod shopping;
+mod shopping_edit;
 mod web_files;
 
 use crate::{config::Config, cors, state::AppState};
@@ -25,6 +28,7 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/me", get(me::me))
         .route("/api/shopping", get(shopping::list).post(shopping::add))
         .route("/api/shopping/got", post(shopping::got))
+        .route("/api/shopping/{id}", put(shopping_edit::update).delete(shopping_edit::delete))
         .route("/api/chores", get(chores::list).post(chores::add))
         .route("/api/chores/points", get(chore_actions::totals))
         .route("/api/chores/{id}", delete(chores::delete).put(chore_actions::update))
@@ -33,8 +37,12 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/bikes", get(bikes::list).post(bikes::add))
         .route("/api/bikes/{id}", put(bikes::update).delete(bikes::delete))
         .route("/api/bikes/{id}/tickets", get(bike_tickets::history))
+        .route("/api/bikes/{id}/distance", put(bike_distance::save))
+        .route("/api/bikes/{id}/rides", get(bike_distance::rides))
+        .route("/api/rides/import", post(rides::import))
+        .route("/api/rides/unlinked", get(rides::unlinked))
         .route("/api/bike-tasks", get(bike_tasks::list).post(bike_tasks::save))
-        .route("/api/bike-tasks/{id}", delete(bike_tasks::delete))
+        .route("/api/bike-tasks/{id}", put(bike_tasks::update).delete(bike_tasks::delete))
         .route("/api/bike-tickets", get(bike_tickets::queue).post(bike_tickets::create))
         .route("/api/bike-tickets/{id}", get(bike_tickets::one).put(bike_tickets::update).delete(bike_tickets::delete))
         .route("/api/bike-tickets/{id}/status", post(bike_ticket_actions::set_status))

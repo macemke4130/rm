@@ -1,4 +1,6 @@
-// The shopping list: data types here, database queries in queries.rs.
+// The shopping list: data types here, database queries in queries.rs, buying in got.rs,
+// editing and deleting in edit.rs.
+pub mod edit;
 pub mod got;
 pub mod queries;
 

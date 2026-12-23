@@ -1,6 +1,6 @@
 ---
 // The shared list of labor tasks, by category. Tasks typed on a ticket appear here
-// automatically (under "Other"); add one here with a category to file it properly.
+// automatically (under "Other"); Edit one to rename it or give it a category.
 import Layout from '../../layouts/Layout.astro';
 import PageHeader from '../../components/PageHeader.astro';
 ---
@@ -8,12 +8,14 @@ import PageHeader from '../../components/PageHeader.astro';
 <Layout title="Labor list">
   <PageHeader title="Labor list" back={{ href: '/bikes/', label: 'Bike shop' }} />
   <form id="task-form">
+    <h2 id="task-form-title">Add a task</h2>
     <label>Task <input name="name" maxlength="80" required placeholder="Replace brake pads: Rear" /></label>
     <label>Category <input name="category" maxlength="40" list="categories" placeholder="Brakes" /></label>
     <datalist id="categories"></datalist>
-    <p class="muted hint">To move a task to another category, add it again with the new category.</p>
+    <p class="muted hint" id="task-hint" hidden>Renaming a task renames it on every ticket that uses it, past work included.</p>
     <p id="task-error" class="error" role="alert"></p>
-    <button type="submit">Save task</button>
+    <button type="submit" id="task-submit">Add task</button>
+    <button type="button" id="task-cancel" class="quiet" hidden>Cancel</button>
   </form>
   <div id="tasks"></div>
 </Layout>
@@ -21,12 +23,15 @@ import PageHeader from '../../components/PageHeader.astro';
 <style>
   form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 1rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
   label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
-  .hint, #task-error, button { grid-column: 1 / -1; margin: 0; font-size: 0.8rem; }
-  button { font-size: 1rem; }
-  #task-error:empty { display: none; }
+  #task-form-title { grid-column: 1 / -1; margin: 0; font-size: 1rem; }
+  .hint, #task-error, #task-submit { grid-column: 1 / -1; margin: 0; font-size: 0.8rem; }
+  #task-submit { font-size: 1rem; }
+  form.editing #task-submit { grid-column: auto; }
+  #task-error:empty, .hint[hidden], button[hidden] { display: none; }
   #tasks :global(h2) { font-size: 1rem; color: var(--muted); margin: 1rem 0 0.4rem; }
   #tasks :global(ul) { list-style: none; margin: 0; padding: 0; }
   #tasks :global(li) { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
+  #tasks :global(.task-buttons) { display: flex; flex: none; }
 </style>
 
 <script>
@@ -36,6 +41,24 @@ import PageHeader from '../../components/PageHeader.astro';
   const form = document.querySelector<HTMLFormElement>('#task-form')!;
   const error = document.querySelector<HTMLParagraphElement>('#task-error')!;
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+  let editing: Task | null = null;
+
+  // The form adds a task, or edits the one whose Edit button was tapped.
+  function setEditing(task: Task | null) {
+    editing = task;
+    field('name').value = task?.name ?? '';
+    field('category').value = task?.category ?? '';
+    form.classList.toggle('editing', Boolean(task));
+    document.querySelector('#task-form-title')!.textContent = task ? 'Edit task' : 'Add a task';
+    document.querySelector('#task-submit')!.textContent = task ? 'Save' : 'Add task';
+    document.querySelector<HTMLElement>('#task-cancel')!.hidden = !task;
+    document.querySelector<HTMLElement>('#task-hint')!.hidden = !task;
+    error.textContent = '';
+    if (task) {
+      form.scrollIntoView({ behavior: 'smooth' });
+      field('name').focus();
+    }
+  }
 
   function show(tasks: Task[]) {
     const groups = new Map<string, Task[]>();
@@ -43,9 +66,13 @@ import PageHeader from '../../components/PageHeader.astro';
     const sections = [...groups].flatMap(([category, list]) => {
       const items = list.map((task) => {
         const row = Object.assign(document.createElement('li'), { textContent: task.name });
+        const buttons = Object.assign(document.createElement('span'), { className: 'task-buttons' });
+        const edit = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Edit' });
+        edit.addEventListener('click', () => setEditing(task));
         const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Delete' });
         remove.addEventListener('click', () => removeTask(task));
-        row.append(remove);
+        buttons.append(edit, remove);
+        row.append(buttons);
         return row;
       });
       const ul = document.createElement('ul');
@@ -70,13 +97,16 @@ import PageHeader from '../../components/PageHeader.astro';
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     error.textContent = '';
+    const body = { name: field('name').value, category: field('category').value };
     try {
-      show(await api<Task[]>('/api/bike-tasks', { method: 'POST', body: { name: field('name').value, category: field('category').value } }));
-      field('name').value = '';
+      const path = editing ? `/api/bike-tasks/${editing.id}` : '/api/bike-tasks';
+      show(await api<Task[]>(path, { method: editing ? 'PUT' : 'POST', body }));
+      setEditing(null);
     } catch (e) {
       error.textContent = (e as Error).message;
     }
   });
 
+  document.querySelector('#task-cancel')!.addEventListener('click', () => setEditing(null));
   api<Task[]>('/api/bike-tasks').then(show).catch((e) => (error.textContent = (e as Error).message));
 </script>

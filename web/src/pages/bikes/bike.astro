@@ -11,6 +11,20 @@ import PageHeader from '../../components/PageHeader.astro';
     <p id="bike-details" class="muted"></p>
     <a id="bike-request" href="/bikes/request/">＋ Request work on this bike</a>
   </section>
+
+  <details id="distance">
+    <summary><span id="distance-total">Distance</span></summary>
+    <p id="distance-explain" class="muted"></p>
+    <form id="distance-form">
+      <label>Starting distance (mi) <input name="start" type="number" min="0" step="0.1" inputmode="decimal" required /></label>
+      <button type="submit">Save</button>
+    </form>
+    <p class="muted hint">Copy this bike's total from Strava (Settings → My Gear) right after importing. Rides imported later are added to it; earlier rides are already in Strava's total.</p>
+    <button type="button" id="unlink" class="quiet" hidden>Unlink from Strava</button>
+    <p id="distance-error" class="error" role="alert"></p>
+    <h3>Recent rides</h3>
+    <ul id="rides"></ul>
+  </details>
   <h2>Work history</h2>
   <p id="history-status" class="muted" role="status">Loading…</p>
   <div id="history"></div>
@@ -24,12 +38,22 @@ import PageHeader from '../../components/PageHeader.astro';
   #bike-request { font-weight: 600; text-decoration: none; }
   #bike-request[hidden] { display: none; }
   #history-status:empty { display: none; }
+  #distance { margin-bottom: 1.25rem; padding: 0.7rem 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  #distance summary { cursor: pointer; font-weight: 700; }
+  #distance p { margin: 0.5rem 0; font-size: 0.85rem; }
+  #distance-form { display: flex; gap: 0.5rem; align-items: end; }
+  #distance-form label { flex: 1; display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  #distance-error:empty, #unlink[hidden] { display: none; }
+  #distance h3 { font-size: 0.8rem; text-transform: uppercase; color: var(--muted); margin: 0.8rem 0 0.3rem; }
+  #rides { list-style: none; margin: 0; padding: 0; font-size: 0.85rem; }
+  #rides :global(li) { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
+  #rides :global(li.before) { color: var(--muted); }
 </style>
 
 <script>
   import { api } from '../../lib/api';
   import { ticketCard } from '../../lib/bikes/ticket-card';
-  import { bikeDetails, bikeLabel, loadBikes, type Ticket } from '../../lib/bikes/types';
+  import { bikeDetails, bikeLabel, loadBikes, miles, milesToMeters, shortDate, type Bike, type Ride, type Ticket } from '../../lib/bikes/types';
 
   const id = Number(new URLSearchParams(location.search).get('id'));
   const status = document.querySelector<HTMLParagraphElement>('#history-status')!;
@@ -46,6 +70,7 @@ import PageHeader from '../../components/PageHeader.astro';
       request.href = `/bikes/request/?bike=${bike.id}`;
       request.hidden = bike.retired;
 
+      showDistance(bike).catch(() => {});
       const tickets = await api<Ticket[]>(`/api/bikes/${id}/tickets`);
       const fail = (message: string) => (pendingError = message);
       document.querySelector('#history')!.replaceChildren(...tickets.map((ticket) => ticketCard(ticket, bike, load, fail)));
@@ -56,5 +81,49 @@ import PageHeader from '../../components/PageHeader.astro';
       status.textContent = (e as Error).message;
     }
   }
+  // The Distance panel: total, starting distance form, and recent imported rides.
+  async function showDistance(bike: Bike) {
+    document.querySelector('#distance-total')!.textContent = `Distance: ${miles(bike.distance_m)}`;
+    const explain = bike.strava_bike_id
+      ? `Linked to Strava bike ${bike.strava_bike_id}. Starting distance ${miles(bike.start_distance_m)}, plus rides imported since it was set.`
+      : 'Not linked to a Strava bike yet: import rides, then link it on the Import rides page.';
+    document.querySelector('#distance-explain')!.textContent = explain;
+    const start = document.querySelector<HTMLInputElement>('#distance-form [name=start]')!;
+    start.value = bike.start_distance_m ? (bike.start_distance_m / 1609.344).toFixed(1) : '';
+    document.querySelector<HTMLElement>('#unlink')!.hidden = !bike.strava_bike_id;
+
+    const rides = await api<Ride[]>(`/api/bikes/${id}/rides`);
+    document.querySelector('#rides')!.replaceChildren(...rides.map((ride) => {
+      const row = document.createElement('li');
+      row.append(Object.assign(document.createElement('span'), { textContent: `${shortDate(ride.started_at)} · ${ride.name}` }));
+      row.append(Object.assign(document.createElement('span'), { textContent: miles(ride.distance_m) }));
+      return row;
+    }));
+    if (!rides.length) document.querySelector('#rides')!.append(Object.assign(document.createElement('li'), { textContent: 'No rides imported for this bike.' }));
+    currentStrava = bike.strava_bike_id;
+  }
+  let currentStrava: number | null = null;
+
+  const distanceError = document.querySelector<HTMLParagraphElement>('#distance-error')!;
+  async function saveDistance(body: object) {
+    distanceError.textContent = '';
+    try {
+      await api(`/api/bikes/${id}/distance`, { method: 'PUT', body });
+      await load();
+    } catch (e) {
+      distanceError.textContent = (e as Error).message;
+    }
+  }
+  document.querySelector('#distance-form')!.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = Number(document.querySelector<HTMLInputElement>('#distance-form [name=start]')!.value);
+    saveDistance({ strava_bike_id: currentStrava, start_distance_m: milesToMeters(value) });
+  });
+  document.querySelector('#unlink')!.addEventListener('click', () => {
+    if (confirm('Unlink this bike from Strava? Its imported rides stop counting until it is linked again.')) {
+      saveDistance({ strava_bike_id: null });
+    }
+  });
+
   load();
 </script>

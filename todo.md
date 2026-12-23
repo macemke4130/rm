@@ -5,3 +5,9 @@
 - Finances
   - Splitwise replacement
 - Recipes
+- Location
+  - Labled Radiuses for gps locations.
+    - 500 meters?
+    - X is at work
+    - X is at home
+    - Label this location button.

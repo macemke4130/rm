@@ -1,36 +1,71 @@
 ---
 // The unbought items. Tick items, then "Mark as got" sends them all at once.
+// Each card's Edit button opens a small form in the card (save changes, or delete).
+// Priority items always come first; within that, sorted by date added (newest first by default).
 ---
 
+<label id="sort-field">Sort
+  <select id="sort">
+    <option value="newest">Newest first</option>
+    <option value="oldest">Oldest first</option>
+  </select>
+</label>
 <p id="status" class="muted">Loading…</p>
 <ul id="items"></ul>
 <button id="got" hidden>Mark as got</button>
 
 <template id="item-row">
   <li>
-    <label>
-      <input type="checkbox" />
-      <span class="text">
-        <span class="name"></span>
-        <span class="notes muted"></span>
-        <span class="meta muted"></span>
-      </span>
-    </label>
+    <div class="item">
+      <label>
+        <input type="checkbox" />
+        <span class="text">
+          <span class="name"></span>
+          <span class="notes muted"></span>
+          <span class="meta muted"></span>
+        </span>
+      </label>
+      <button type="button" class="edit quiet">Edit</button>
+    </div>
+    <form class="edit-form" hidden>
+      <label class="wide">Item <input name="item_name" maxlength="128" required /></label>
+      <label>Quantity <input name="quantity" type="number" min="1" max="127" required /></label>
+      <label class="check"><input name="priority" type="checkbox" /> Priority</label>
+      <label class="wide">Notes <textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+      <p class="error wide" role="alert"></p>
+      <button type="submit">Save</button>
+      <button type="button" class="cancel quiet">Cancel</button>
+      <button type="button" class="delete quiet wide">Delete item</button>
+    </form>
   </li>
 </template>
 
 <style>
+  #sort-field { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; font-size: 0.9rem; color: var(--muted); }
+  #sort { width: auto; padding: 0.35rem 0.6rem; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
   /* :global because these elements are created by the script, not this template. */
   ul :global(li) { background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
   ul :global(li.priority) { border-left: 4px solid var(--accent); }
-  ul :global(label) { display: flex; gap: 0.8rem; align-items: flex-start; padding: 0.8rem; cursor: pointer; }
-  ul :global(input) { width: 1.3rem; height: 1.3rem; margin-top: 0.1rem; flex: none; }
+  ul :global(.item) { display: flex; align-items: flex-start; }
+  ul :global(.item[hidden]) { display: none; }
+  ul :global(.item > label) { flex: 1; display: flex; gap: 0.8rem; align-items: flex-start; padding: 0.8rem; cursor: pointer; }
+  ul :global(.item input) { width: 1.3rem; height: 1.3rem; margin-top: 0.1rem; flex: none; }
+  ul :global(.edit) { margin: 0.5rem 0.4rem 0 0; }
+  ul :global(.edit-form) { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; padding: 0 0.8rem 0.8rem; }
+  ul :global(.edit-form[hidden]) { display: none; }
+  ul :global(.edit-form label) { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  ul :global(.edit-form .check) { display: flex; align-items: center; gap: 0.5rem; padding-top: 1.2rem; }
+  ul :global(.edit-form .check input) { width: 1.2rem; height: 1.2rem; }
+  ul :global(.edit-form .wide) { grid-column: 1 / -1; }
+  ul :global(.edit-form .error) { margin: 0; }
+  ul :global(.edit-form .error:empty) { display: none; }
+  ul :global(.edit-form .delete) { color: var(--danger); }
   ul :global(.text) { display: grid; gap: 0.15rem; }
   ul :global(.name) { font-weight: 600; }
   ul :global(.notes:empty) { display: none; }
   ul :global(.meta) { font-size: 0.8rem; }
-  ul :global(li:has(input:checked) .name) { text-decoration: line-through; }
+  ul :global(li:has(.item input:checked) .name) { text-decoration: line-through; }
   #got { position: sticky; bottom: 1rem; width: 100%; margin-top: 1rem; }
 </style>
 
@@ -43,7 +78,31 @@
   const list = document.querySelector<HTMLUListElement>('#items')!;
   const gotButton = document.querySelector<HTMLButtonElement>('#got')!;
   const template = document.querySelector<HTMLTemplateElement>('#item-row')!;
+  const sortSelect = document.querySelector<HTMLSelectElement>('#sort')!;
   const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+  const SORT_KEY = 'shoppingSort'; // remembered on this device
+  sortSelect.value = localStorage.getItem(SORT_KEY) === 'oldest' ? 'oldest' : 'newest';
+  let items: ShoppingItem[] = [];
+
+  // Priority first, then by date added. Items without a date (very old ones) go last.
+  function sorted(list: ShoppingItem[]): ShoppingItem[] {
+    const direction = sortSelect.value === 'oldest' ? 1 : -1;
+    const time = (item: ShoppingItem) => (item.date_added ? new Date(item.date_added).getTime() : null);
+    return [...list].sort((a, b) => {
+      if (a.priority !== b.priority) return b.priority - a.priority;
+      const [timeA, timeB] = [time(a), time(b)];
+      if (timeA === null || timeB === null) return (timeA === null ? 1 : 0) - (timeB === null ? 1 : 0);
+      return (timeA - timeB) * direction;
+    });
+  }
+
+  // Draws the list, keeping whatever was ticked.
+  function render() {
+    const ticked = new Set(selectedIds());
+    list.replaceChildren(...sorted(items).map(toRow));
+    list.querySelectorAll<HTMLInputElement>('.item input').forEach((box) => (box.checked = ticked.has(Number(box.value))));
+    updateButton();
+  }
 
   function toRow(item: ShoppingItem): HTMLLIElement {
     const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
@@ -55,11 +114,56 @@
     row.querySelector('.name')!.textContent = item.item_name + quantity;
     row.querySelector('.notes')!.textContent = item.notes ?? '';
     row.querySelector('.meta')!.textContent = `Added by ${item.added_by}${added}`;
+    setUpEditing(row, item);
     return row;
   }
 
+  // The card's Edit button swaps its text for a form; saving or deleting reloads the list.
+  function setUpEditing(row: HTMLLIElement, item: ShoppingItem) {
+    const form = row.querySelector<HTMLFormElement>('.edit-form')!;
+    const summary = row.querySelector<HTMLDivElement>('.item')!;
+    const error = form.querySelector<HTMLParagraphElement>('.error')!;
+    const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+    const editing = (on: boolean) => ((form.hidden = !on), (summary.hidden = on), (error.textContent = ''));
+
+    row.querySelector('.edit')!.addEventListener('click', () => {
+      field('item_name').value = item.item_name;
+      field('quantity').value = String(item.quantity);
+      field('priority').checked = item.priority > 0;
+      field('notes').value = item.notes ?? '';
+      editing(true);
+      field('item_name').focus();
+    });
+    form.querySelector('.cancel')!.addEventListener('click', () => editing(false));
+
+    // Runs the change with the buttons disabled; on success the list reloads.
+    const save = async (change: () => Promise<unknown>) => {
+      form.querySelectorAll('button').forEach((button) => (button.disabled = true));
+      try {
+        await change();
+        await load();
+      } catch (e) {
+        error.textContent = (e as Error).message;
+        form.querySelectorAll('button').forEach((button) => (button.disabled = false));
+      }
+    };
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const body = {
+        item_name: field('item_name').value,
+        quantity: Number(field('quantity').value || 1),
+        notes: field('notes').value.trim() || null,
+        priority: field('priority').checked ? 1 : 0,
+      };
+      save(() => api(`/api/shopping/${item.id}`, { method: 'PUT', body }));
+    });
+    form.querySelector('.delete')!.addEventListener('click', () => {
+      if (confirm(`Delete "${item.item_name}" from the list?`)) save(() => api(`/api/shopping/${item.id}`, { method: 'DELETE' }));
+    });
+  }
+
   function selectedIds(): number[] {
-    return [...list.querySelectorAll<HTMLInputElement>('input:checked')].map((box) => Number(box.value));
+    return [...list.querySelectorAll<HTMLInputElement>('.item input:checked')].map((box) => Number(box.value));
   }
 
   function updateButton() {
@@ -70,8 +174,8 @@
 
   async function load() {
     try {
-      const items = await api<ShoppingItem[]>('/api/shopping');
-      list.replaceChildren(...items.map(toRow));
+      items = await api<ShoppingItem[]>('/api/shopping');
+      render();
       status.textContent = items.length ? '' : 'Nothing on the list.';
     } catch (e) {
       status.textContent = (e as Error).message;
@@ -92,6 +196,10 @@
   });
 
   list.addEventListener('change', updateButton);
+  sortSelect.addEventListener('change', () => {
+    localStorage.setItem(SORT_KEY, sortSelect.value);
+    render();
+  });
   document.addEventListener('item-added', load);
   // The layout sends logged-out visitors to /login; only load if logged in.
   if (getToken()) load();

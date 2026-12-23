@@ -1,5 +1,6 @@
 ---
 // Form for adding a chore, and for editing one (the list's Edit button fills it in).
+// While editing, it also offers Delete (for a chore added by mistake).
 // Collapsed by default so the list stays in view.
 ---
 
@@ -31,6 +32,7 @@
     <p id="chore-form-error" class="error wide" role="alert"></p>
     <button type="submit" id="chore-form-submit">Add chore</button>
     <button type="button" id="chore-form-cancel" class="quiet" hidden>Cancel</button>
+    <button type="button" id="chore-form-delete" class="quiet" hidden>Delete chore</button>
   </form>
 </details>
 
@@ -45,6 +47,8 @@
   /* Full width while adding; side by side with Cancel while editing. */
   #chore-form-submit { grid-column: 1 / -1; }
   form.editing #chore-form-submit { grid-column: auto; }
+  #chore-form-delete { grid-column: 1 / -1; color: var(--danger); }
+  #chore-form-delete[hidden] { display: none; }
 </style>
 
 <script>
@@ -55,8 +59,10 @@
   const form = document.querySelector<HTMLFormElement>('#chore-form')!;
   const error = document.querySelector<HTMLParagraphElement>('#chore-form-error')!;
   const cancelButton = document.querySelector<HTMLButtonElement>('#chore-form-cancel')!;
+  const deleteButton = document.querySelector<HTMLButtonElement>('#chore-form-delete')!;
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
   let editingId: number | null = null;
+  let editingName = '';
 
   // Adding: the date is only asked for one-time chores (the server works out the rest).
   // Editing: the next due date can be changed for every type.
@@ -71,10 +77,12 @@
 
   function setMode(chore: Chore | null) {
     editingId = chore?.id ?? null;
+    editingName = chore?.chore_name ?? '';
     form.classList.toggle('editing', chore !== null);
     document.querySelector('#chore-form-title')!.textContent = chore ? `Edit "${chore.chore_name}"` : 'Add a chore';
     document.querySelector('#chore-form-submit')!.textContent = chore ? 'Save changes' : 'Add chore';
     cancelButton.hidden = !chore;
+    deleteButton.hidden = !chore;
     error.textContent = '';
   }
 
@@ -138,6 +146,17 @@
   cancelButton.addEventListener('click', () => {
     resetToAdd();
     panel.open = false;
+  });
+  deleteButton.addEventListener('click', async () => {
+    if (editingId === null || !confirm(`Delete "${editingName}"?`)) return;
+    try {
+      await api(`/api/chores/${editingId}`, { method: 'DELETE' });
+      resetToAdd();
+      panel.open = false;
+      choresChanged();
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
   });
   document.addEventListener('edit-chore', (event) => startEdit((event as CustomEvent<Chore>).detail));
   resetToAdd();

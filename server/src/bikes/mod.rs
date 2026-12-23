@@ -3,12 +3,14 @@
 // status.rs (open / in progress / done). Labor: labor.rs (line items on a ticket) and
 // tasks.rs (the shared list of common tasks). notes.rs cleans the formatted notes.
 pub mod bike_input;
+pub mod distance;
 pub mod labor;
 pub mod notes;
 #[cfg(test)]
 mod notes_tests;
 pub mod queries;
 pub mod status;
+pub mod task_edit;
 pub mod tasks;
 pub mod ticket;
 pub mod ticket_queries;
@@ -26,6 +28,9 @@ pub struct Bike {
     pub nickname: Option<String>,
     pub color: Option<String>,
     pub retired: bool,
+    pub strava_bike_id: Option<i64>,
+    pub start_distance_m: i32,
+    pub distance_m: i64, // start_distance_m + rides since (bikes/distance.rs)
 }
 
 impl Bike {

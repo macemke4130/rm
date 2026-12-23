@@ -31,7 +31,8 @@ import BikeForm from '../../components/bikes/BikeForm.astro';
 
 <script>
   import { api } from '../../lib/api';
-  import { bikeDetails, bikeName, loadBikes, PEOPLE, type Bike, type Ticket } from '../../lib/bikes/types';
+  import { getName } from '../../lib/auth';
+  import { bikeDetails, bikeName, loadBikes, miles, PEOPLE, type Bike, type Ticket } from '../../lib/bikes/types';
 
   const status = document.querySelector<HTMLParagraphElement>('#bikes-status')!;
 
@@ -40,6 +41,7 @@ import BikeForm from '../../components/bikes/BikeForm.astro';
     const text = (className: string, value: string) => Object.assign(document.createElement('span'), { className, textContent: value });
     card.append(text('name', bikeName(bike)));
     if (bikeDetails(bike)) card.append(text('details muted', bikeDetails(bike)));
+    if (bike.distance_m > 0) card.append(text('details', `🛞 ${miles(bike.distance_m)}`));
     if (openCount) card.append(text('open', `🔧 ${openCount} in the queue`));
     const links = Object.assign(document.createElement('div'), { className: 'links' });
     const link = (label: string, href: string) => Object.assign(document.createElement('a'), { textContent: label, href });
@@ -56,7 +58,9 @@ import BikeForm from '../../components/bikes/BikeForm.astro';
     try {
       const [bikes, queue] = await Promise.all([loadBikes(), api<Ticket[]>('/api/bike-tickets')]);
       const open = (bike: Bike) => queue.filter((ticket) => ticket.bike_id === bike.id).length;
-      const sections = PEOPLE.flatMap((owner) => {
+      // Your own bikes first, then the other person's.
+      const owners = [...PEOPLE].sort((a, b) => Number(b === getName()) - Number(a === getName()));
+      const sections = owners.flatMap((owner) => {
         const mine = bikes.filter((bike) => bike.owner === owner && !bike.retired);
         const heading = Object.assign(document.createElement('h2'), { textContent: `${owner}'s bikes` });
         return mine.length ? [heading, ...mine.map((bike) => card(bike, open(bike)))] : [];

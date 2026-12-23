@@ -1,0 +1,131 @@
+---
+// Import rides: paste the JSON from Strava's "My Activities" page. The server keeps each
+// ride's bike, distance and date, skips rides it already has, and adds the distance to
+// the linked bike. New Strava bikes are linked to one of ours here, once.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+---
+
+<Layout title="Import rides">
+  <PageHeader title="Import rides" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <details class="how">
+    <summary>How to copy your rides from Strava</summary>
+    <ol>
+      <li>On a laptop, log in to Strava and open <strong>My Activities</strong> (strava.com/athlete/training).</li>
+      <li>Open the browser's developer tools (<kbd>⌥⌘I</kbd> on a Mac) and choose the <strong>Network</strong> tab, then reload the page.</li>
+      <li>Click the <strong>training_activities</strong> request, open <strong>Response</strong>, select all of it and copy.</li>
+      <li>Paste it below. Each Strava page has 20 rides: after a long gap, page back and import each page. Rides already imported are skipped.</li>
+    </ol>
+  </details>
+  <form id="import-form">
+    <textarea id="paste" rows="8" placeholder='{"models": [ ... ]}' required></textarea>
+    <p id="import-error" class="error" role="alert"></p>
+    <button type="submit">Import</button>
+  </form>
+  <p id="import-result" role="status"></p>
+  <p id="import-pages" class="muted"></p>
+
+  <section id="unlinked" hidden>
+    <h2>Strava bikes to link</h2>
+    <p class="muted">Strava only gives a number for each bike. Pick which of our bikes it is: its rides then count towards that bike's distance.</p>
+    <div id="unlinked-list"></div>
+  </section>
+</Layout>
+
+<style>
+  .how { margin-bottom: 1rem; font-size: 0.9rem; }
+  .how summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  .how ol { padding-left: 1.2rem; display: grid; gap: 0.35rem; }
+  form { display: grid; gap: 0.6rem; }
+  textarea { font-family: ui-monospace, monospace; font-size: 0.8rem; }
+  #import-error:empty, #import-result:empty, #import-pages:empty { display: none; }
+  #import-pages { margin-top: -0.5rem; font-size: 0.85rem; }
+  #import-result { font-weight: 600; }
+  #unlinked[hidden] { display: none; }
+  h2 { font-size: 1.05rem; margin: 1.5rem 0 0.3rem; }
+  #unlinked > p { font-size: 0.85rem; margin: 0 0 0.6rem; }
+  #unlinked-list :global(.strava-bike) { display: grid; gap: 0.4rem; padding: 0.8rem; margin-bottom: 0.5rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  #unlinked-list :global(.summary) { font-size: 0.85rem; }
+  #unlinked-list :global(.link-row) { display: flex; gap: 0.5rem; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { bikeName, loadBikes, miles, shortDate, type Bike, type UnlinkedBike } from '../../lib/bikes/types';
+
+  const form = document.querySelector<HTMLFormElement>('#import-form')!;
+  const paste = document.querySelector<HTMLTextAreaElement>('#paste')!;
+  const error = document.querySelector<HTMLParagraphElement>('#import-error')!;
+  const result = document.querySelector<HTMLParagraphElement>('#import-result')!;
+
+  interface Pages { page: number; of: number; activities: number }
+  interface ImportResult { imported: number; already_had: number; without_bike: number; new_distance_m: number; pages: Pages | null; unlinked: UnlinkedBike[] }
+
+  // "Page 1 of 3 (49 activities): import pages 2–3 too to get everything."
+  function pagesText(pages: Pages | null): string {
+    if (!pages || pages.of <= 1) return '';
+    const where = `Page ${pages.page} of ${pages.of} (${pages.activities} activities)`;
+    const others = [...Array(pages.of).keys()].map((index) => index + 1).filter((page) => page !== pages.page);
+    const list = others.length > 2 ? `${others[0]}–${others[others.length - 1]}` : others.join(' and ');
+    return `${where}. If you haven't yet, import page${others.length === 1 ? '' : 's'} ${list} too.`;
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    error.textContent = result.textContent = document.querySelector('#import-pages')!.textContent = '';
+    let data: unknown;
+    try {
+      data = JSON.parse(paste.value);
+    } catch {
+      return void (error.textContent = "That isn't valid JSON: make sure the whole response was copied.");
+    }
+    try {
+      const answer = await api<ImportResult>('/api/rides/import', { method: 'POST', body: data });
+      const parts = [`Imported ${answer.imported} new ride${answer.imported === 1 ? '' : 's'} (${miles(answer.new_distance_m)})`];
+      if (answer.already_had) parts.push(`${answer.already_had} already imported`);
+      if (answer.without_bike) parts.push(`${answer.without_bike} without a bike skipped`);
+      result.textContent = parts.join(' · ');
+      document.querySelector('#import-pages')!.textContent = pagesText(answer.pages);
+      paste.value = '';
+      showUnlinked(answer.unlinked);
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+
+  async function showUnlinked(list: UnlinkedBike[]) {
+    const bikes = (await loadBikes()).filter((bike) => !bike.retired && bike.strava_bike_id === null);
+    document.querySelector<HTMLElement>('#unlinked')!.hidden = list.length === 0;
+    document.querySelector('#unlinked-list')!.replaceChildren(...list.map((strava) => linkCard(strava, bikes)));
+  }
+
+  function linkCard(strava: UnlinkedBike, bikes: Bike[]) {
+    const card = Object.assign(document.createElement('div'), { className: 'strava-bike' });
+    const title = Object.assign(document.createElement('strong'), { textContent: `Strava bike ${strava.strava_bike_id}` });
+    const summary = Object.assign(document.createElement('span'), {
+      className: 'summary muted',
+      textContent: `${strava.rides} ride${strava.rides === 1 ? '' : 's'}, ${miles(strava.distance_m)}, imported by ${strava.imported_by}. Latest: "${strava.last_ride_name}", ${shortDate(strava.last_ride_at)}`,
+    });
+    const select = document.createElement('select');
+    // The importer's own bikes first: Strava bikes belong to whoever's account they came from.
+    const sorted = [...bikes].sort((a, b) => Number(b.owner === strava.imported_by) - Number(a.owner === strava.imported_by));
+    select.append(new Option('Which bike is this?', ''), ...sorted.map((bike) => new Option(`${bike.owner}'s ${bikeName(bike)}`, String(bike.id))));
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Link' });
+    button.addEventListener('click', async () => {
+      if (!select.value) return select.focus();
+      try {
+        await api(`/api/bikes/${select.value}/distance`, { method: 'PUT', body: { strava_bike_id: strava.strava_bike_id } });
+        result.textContent = 'Linked. Set its starting distance on the bike\'s page, from Strava\'s gear page.';
+        showUnlinked(await api<UnlinkedBike[]>('/api/rides/unlinked'));
+      } catch (e) {
+        error.textContent = (e as Error).message;
+      }
+    });
+    const row = Object.assign(document.createElement('div'), { className: 'link-row' });
+    row.append(select, button);
+    card.append(title, summary, row);
+    return card;
+  }
+
+  api<UnlinkedBike[]>('/api/rides/unlinked').then(showUnlinked).catch(() => {});
+</script>

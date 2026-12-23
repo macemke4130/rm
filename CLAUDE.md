@@ -50,6 +50,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `GET /api/shopping` | Unbought items, priority first |
 | `POST /api/shopping` | Add `{item_name, quantity?, notes?, priority?}`; `added_by` comes from the login |
 | `POST /api/shopping/got` | `{ids: [...]}` marks items bought; `got_by` comes from the login |
+| `PUT /api/shopping/{id}`, `DELETE /api/shopping/{id}` | Edit `{item_name, quantity, notes, priority}` or delete an item nobody has bought yet (no alerts) |
 | `GET /api/chores` | Unfinished chores, soonest first |
 | `POST /api/chores` | Add `{chore_name, points?, notes?, kind, ...}` where kind is `once` + `due_date`, `weekly` + `weekday` (0 = Sunday), or `hours` + `every_hours` |
 | `POST /api/chores/{id}/done` | Finish; optional `{done_by: "Mace"\|"Risa"}` says who gets the points (default: whoever is logged in). Creates the next occurrence if it repeats. Returns `{points, next_due}` |
@@ -62,7 +63,11 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `GET /api/bikes`, `POST /api/bikes` | All bikes (retired last); add `{owner, brand, model, year?, serial_number?, nickname?, color?}` |
 | `PUT /api/bikes/{id}`, `DELETE /api/bikes/{id}` | Edit (same fields plus `retired`); delete only a bike with no tickets |
 | `GET /api/bikes/{id}/tickets` | One bike's work history, newest first |
-| `GET /api/bike-tasks`, `POST /api/bike-tasks`, `DELETE /api/bike-tasks/{id}` | The labor list; add `{name, category?}` (an existing name gets the new category); delete only unused tasks |
+| `PUT /api/bikes/{id}/distance` | `{strava_bike_id, start_distance_m?}`: link a bike to a Strava bike (null unlinks); setting a starting total also records when |
+| `GET /api/bikes/{id}/rides` | The bike's 30 most recent imported rides |
+| `POST /api/rides/import` | The JSON pasted from Strava's activities page → `{imported, already_had, without_bike, new_distance_m, pages, unlinked}` (`pages` = `{page, of, activities}` from the paste's `page`, `perPage` and `total`, or null) |
+| `GET /api/rides/unlinked` | Strava bikes with imported rides that aren't linked to one of our bikes |
+| `GET /api/bike-tasks`, `POST /api/bike-tasks`, `PUT`/`DELETE /api/bike-tasks/{id}` | The labor list; add `{name, category?}` (an existing name gets the new category); edit (rename or recategorize); delete only unused tasks |
 | `GET /api/bike-tickets`, `POST /api/bike-tickets` | The repair queue (unfinished tickets); create `{bike_id, notes?, needed_by?, labor: [{name, note?}], notify?}` (`notify` defaults to true) |
 | `GET`/`PUT`/`DELETE /api/bike-tickets/{id}` | One ticket; edit `{bike_id, notes, needed_by}` or delete, both only while not done |
 | `POST /api/bike-tickets/{id}/status` | `{status: "open"\|"in_progress"\|"done", done_by?, notify?}`; done records who and when, reopening clears it |
@@ -93,21 +98,26 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 - **Old data:** the old app saved due dates as midnight *UTC*. Reading converts any due date at exactly 00:00:00 UTC to midnight at home on that date (`chores/row.rs`). It also used MySQL's zero date, read as NULL.
 - **Points** are set per chore by how annoying it is (default 10); a person's total is the sum over everything they've finished, all time. Redeeming points is planned but not built (nothing records spending yet).
 - Anyone can do any chore (no assignment). Tapping **Finished** asks "Done by: Me / <other person>", so you can tick off a chore the other person did and they get the points.
-- **Page:** points panel ("Your points" / the other person's), a collapsible form (`components/ChoreForm.astro`, for adding, and for editing when a chore's Edit button sends an `edit-chore` event), then Overdue (on fire: `components/chore-fire.css`, calmer with "reduce motion"), Today and Upcoming. Grouping is by day at home, in `lib/chores.ts`.
+- **Page:** points panel ("Your points" / the other person's), a collapsible form (`components/ChoreForm.astro`, for adding, and for editing when a chore's Edit button sends an `edit-chore` event; Delete is in the form while editing), then Overdue (on fire: `components/chore-fire.css`, calmer with "reduce motion"), Today and Upcoming. Grouping is by day at home, in `lib/chores.ts`.
 - **Reminders** (`lib/reminders.ts`): on the phone, for the next 7 mornings at 7am, one "Chores due today" and one "🔥 N overdue chores" notification, with fixed ids (2000+day, 3000+day) so each run replaces the last. They're rescheduled when the chores page loads or changes, when notifications are turned on, and on any page load if the last run was over 30 minutes ago. Both phones get them.
 
 ### Bike shop
-Repair tickets for our bikes. Pages are in `web/src/pages/bikes/`, a grid like the home page: **Repair queue**, **Request work**, **Bikes**, **Labor list**, plus `bike/?id=` (one bike and its history). The server code is `server/src/bikes/` (one small file per job) and `routes/bike*.rs`.
+Repair tickets for our bikes. Pages are in `web/src/pages/bikes/`, a grid like the home page: **Repair queue**, **Request work**, **Bikes**, **Labor list**, **Import rides**, plus `bike/?id=` (one bike: distance, rides and work history). The server code is `server/src/bikes/` (one small file per job) and `routes/bike*.rs`.
 
 - **Bikes** belong to Mace or Risa, and either person can request or do work on any bike. Retiring a bike (in its edit form) hides it but keeps its history; only a bike with no tickets can be deleted.
 - **A ticket** is a bike, formatted notes, an optional needed-by date, and **labor** line items. Statuses: open → in progress → done. Items are ticked off one at a time (recording who and when), and the first tick moves an open ticket to in progress. **Done** asks "Done by: Me / <other person>", like chores. A done ticket can be reopened, but not edited or deleted.
-- **Labor list:** `bike_tasks` is a shared list of common tasks, by category. A new name typed on a ticket is added automatically (under "Other"); the Labor list page sets categories. Seeded with 17 common tasks.
+- **Labor list:** `bike_tasks` is a shared list of common tasks, by category. A new name typed on a ticket is added automatically (under "Other"); the Labor list page edits names and categories. Labor items point to their task, so **renaming a task renames it on every ticket**, past work included. Seeded with 17 common tasks.
 - **Parts:** each ticket shows a Parts section, which will come from a **shop inventory** built later. There is no parts table yet.
 - **Notes** use a small toolbar (`components/bikes/RichText.astro`: bold, italic, underline, lists, links; no images, because of the 5 MB database). The server keeps only those tags with **ammonia** (`bikes/notes.rs`, tested in `notes_tests.rs`), so nothing harmful reaches the other person's page.
 - **Queue order:** by needed-by date (soonest first), then undated work, oldest first. There's no priority field: the date is the priority.
 - **Alerts:** creating a ticket ("Mace requested work on Risa's Surly Cross-Check: Lube chain") and finishing one go through activity alerts. Each has a checkbox, ticked by default: "Send notification of assigned bike" on the Request work form, and "Send notification of finished bike" next to Done by. Unticked, the page sends `notify: false` and no alert is recorded. Editing a ticket never alerts.
 - **Reminders** (`lib/bikes/reminders.ts`): opt in on the Settings page (stored per phone). At 7am on the needed-by day, and every morning after until it's done, one "🚲 Bike work needed" notification, ids 4000 + day.
 - Ticket cards are drawn by `lib/bikes/ticket-card.ts` (styles in `ticket-card.css`), shared by the queue and the bike page.
+- **Distance from Strava, by copy and paste** (not the Strava API: new API apps are limited to one person, and its rules only allow showing someone's data to that person). On the **Import rides** page you paste the JSON of the `training_activities` request from Strava's My Activities page (instructions are on the page). `server/src/rides/parse.rs` keeps only each ride's id, bike number, distance, date, name and type; rides without a bike are skipped, and a ride imported twice counts once. Never store or automate a Strava login: this only works because a person copies their own data.
+  - Strava gives only a number for each bike, so the first time a new one appears the Import page asks which of our bikes it is (`bikes.strava_bike_id`, unique).
+  - **A bike's distance = its starting distance + rides that started after that was set** (`SELECT_BIKE` in `bikes/queries.rs`). The starting distance is copied from Strava's gear page on the bike's page, so rides from before it are listed but never double-counted.
+  - Distances are stored in metres and shown in miles (`miles()` in `lib/bikes/types.ts`).
+  - Next step (not built): maintenance intervals per labor task ("Lube chain every 300 mi"), using distance since the task was last done on a ticket.
 
 ### The Android app (`web/src-tauri/`)
 A **Tauri 2** app. In release builds it opens the Heroku site (`build.frontendDist` in `tauri.conf.json` is the Heroku URL), so **website changes reach the phones with a normal Heroku deploy**, without reinstalling. The site is served with `Cache-Control: no-cache` (`server/src/routes/web_files.rs`), so the app checks for a new version whenever it loads a page. An app left open in the background keeps showing the page it has until it's swiped away and reopened, or until you move to another page. A new APK is only needed when Rust, Kotlin, plugins, permissions or Tauri config change.
@@ -158,7 +168,7 @@ The JawsDB MySQL database is shared with the old Express app, which is still liv
 - `shopping_list`: `added_by` and `got_by` are `ENUM('Risa','Mace')`. `date_complete` defaults to MySQL's "zero date" `0000-00-00 00:00:00`, which Rust's date types reject: don't select it without handling it (e.g. `NULLIF`).
 - `locations`: one row per report; only the last 24 hours per person are kept.
 - `events`: activity alerts (`user_id`, `message`, `created_at`); rows older than 7 days are deleted when new ones are added.
-- Bike shop: `bikes`, `bike_tickets` (status ENUM `open`/`in_progress`/`done`, `needed_by` DATE), `bike_ticket_labor` (deleted with its ticket) and `bike_tasks` (unique `name`).
+- Bike shop: `bikes` (with `strava_bike_id`, `start_distance_m`, `start_distance_at`), `bike_rides` (imported rides, about 100 bytes each), `bike_tickets` (status ENUM `open`/`in_progress`/`done`, `needed_by` DATE), `bike_ticket_labor` (deleted with its ticket) and `bike_tasks` (unique `name`).
 - ENUM columns are selected with `CAST(col AS CHAR)` so they map to a Rust `String`.
 - **JawsDB's free plan is limited to 5 MB**, so avoid tables that grow without limit.
 

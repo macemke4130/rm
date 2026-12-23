@@ -1,5 +1,6 @@
-// The shared list of labor tasks: list, add (or set a category), delete unused.
-use crate::bikes::tasks::{self, NewTask, Task};
+// The shared list of labor tasks: list, add (or set a category), edit, delete unused.
+use crate::bikes::task_edit::{self, TaskInput};
+use crate::bikes::tasks::{self, Task};
 use crate::{auth::AuthUser, error::AppError, state::AppState};
 use axum::{extract::Path, extract::State, http::StatusCode, Json};
 
@@ -12,9 +13,20 @@ pub async fn list(State(state): State<AppState>, _user: AuthUser) -> Result<Json
 pub async fn save(
     State(state): State<AppState>,
     _user: AuthUser,
-    Json(task): Json<NewTask>,
+    Json(task): Json<TaskInput>,
 ) -> Result<Json<Vec<Task>>, AppError> {
-    tasks::save(&state.pool, task).await?;
+    task_edit::save(&state.pool, task).await?;
+    Ok(Json(tasks::list(&state.pool).await?))
+}
+
+// PUT /api/bike-tasks/{id}  { "name": "Install grips", "category": "Cockpit" }  ->  the whole list
+pub async fn update(
+    State(state): State<AppState>,
+    _user: AuthUser,
+    Path(id): Path<i32>,
+    Json(task): Json<TaskInput>,
+) -> Result<Json<Vec<Task>>, AppError> {
+    task_edit::update(&state.pool, id, task).await?;
     Ok(Json(tasks::list(&state.pool).await?))
 }
 

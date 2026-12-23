@@ -26,6 +26,10 @@ pub async fn add(pool: &MySqlPool, item: &NewItem, added_by: &str) -> sqlx::Resu
     .execute(pool)
     .await?;
 
+    find(pool, result.last_insert_id() as i32).await
+}
+
+pub async fn find(pool: &MySqlPool, id: i32) -> sqlx::Result<ShoppingItem> {
     let sql = format!("{SELECT_ITEM} WHERE id = ?");
-    sqlx::query_as(&sql).bind(result.last_insert_id()).fetch_one(pool).await
+    sqlx::query_as(&sql).bind(id).fetch_one(pool).await
 }

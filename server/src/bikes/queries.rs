@@ -2,8 +2,13 @@
 use super::{bike_input::BikeInput, Bike};
 use sqlx::MySqlPool;
 
+// distance_m adds the rides that started after the starting total was set (bikes/distance.rs).
 const SELECT_BIKE: &str = "SELECT id, CAST(owner AS CHAR) AS owner, brand, model, year,
-    serial_number, nickname, color, retired FROM bikes";
+    serial_number, nickname, color, retired, strava_bike_id, start_distance_m,
+    CAST(start_distance_m + COALESCE((SELECT SUM(r.distance_m) FROM bike_rides r
+        WHERE r.strava_bike_id = bikes.strava_bike_id
+        AND (bikes.start_distance_at IS NULL OR r.started_at > bikes.start_distance_at)), 0) AS SIGNED) AS distance_m
+    FROM bikes";
 
 /// Every bike: active ones first, then by owner and name.
 pub async fn list(pool: &MySqlPool) -> sqlx::Result<Vec<Bike>> {

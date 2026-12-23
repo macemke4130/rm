@@ -8,6 +8,7 @@ mod db;
 mod error;
 mod events;
 mod locations;
+mod rides;
 mod routes;
 mod shopping;
 mod state;

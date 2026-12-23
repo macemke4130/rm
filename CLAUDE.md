@@ -110,7 +110,7 @@ Repair tickets for our bikes. Pages are in `web/src/pages/bikes/`, a grid like t
 - Ticket cards are drawn by `lib/bikes/ticket-card.ts` (styles in `ticket-card.css`), shared by the queue and the bike page.
 
 ### The Android app (`web/src-tauri/`)
-A **Tauri 2** app. In release builds it opens the Heroku site (`build.frontendDist` in `tauri.conf.json` is the Heroku URL), so **website changes reach the phones with a normal Heroku deploy**, without reinstalling. A new APK is only needed when Rust, Kotlin, plugins, permissions or Tauri config change.
+A **Tauri 2** app. In release builds it opens the Heroku site (`build.frontendDist` in `tauri.conf.json` is the Heroku URL), so **website changes reach the phones with a normal Heroku deploy**, without reinstalling. The site is served with `Cache-Control: no-cache` (`server/src/routes/web_files.rs`), so the app checks for a new version whenever it loads a page. An app left open in the background keeps showing the page it has until it's swiped away and reopened, or until you move to another page. A new APK is only needed when Rust, Kotlin, plugins, permissions or Tauri config change.
 
 - `src/lib.rs` registers the plugins: `notification` (phone notifications), `opener` (open Maps), `geolocation` (location while the app is open), and our own `background-location`.
 - `capabilities/default.json` (local pages, used in dev) and `capabilities/remote.json` (the Heroku site, used in release) list exactly what pages may ask the phone to do. A new plugin command must be added to **both**.

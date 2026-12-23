@@ -12,10 +12,10 @@ mod locations;
 mod login;
 mod me;
 mod shopping;
+mod web_files;
 
 use crate::{config::Config, cors, state::AppState};
 use axum::{routing::delete, routing::get, routing::post, routing::put, Router};
-use tower_http::services::ServeDir;
 
 pub fn router(state: AppState, config: &Config) -> Router {
     Router::new()
@@ -43,7 +43,7 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/location", post(locations::report))
         .route("/api/locations", get(locations::latest))
         // Any other URL is a file from the web interface (e.g. / or /login).
-        .fallback_service(ServeDir::new(&config.web_dir))
+        .fallback_service(web_files::service(&config.web_dir))
         .layer(cors::layer(&config.allowed_origins))
         .with_state(state)
 }

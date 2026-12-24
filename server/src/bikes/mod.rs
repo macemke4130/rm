@@ -1,13 +1,10 @@
 // Bike shop: bikes, repair tickets and their labor line items.
 // Bikes are here (SQL in queries.rs). Tickets: ticket.rs (types), ticket_queries.rs,
 // status.rs (open / in progress / done). Labor: labor.rs (line items on a ticket) and
-// tasks.rs (the shared list of common tasks). notes.rs cleans the formatted notes.
+// tasks.rs (the shared list of common tasks). Notes are cleaned by crate::rich_text.
 pub mod bike_input;
 pub mod distance;
 pub mod labor;
-pub mod notes;
-#[cfg(test)]
-mod notes_tests;
 pub mod queries;
 pub mod status;
 pub mod task_edit;

@@ -1,6 +1,6 @@
 # RM (household app)
 
-A household tracker for two people (Mace and Risa). It has a **shopping list**, **chores** (with points and 7am reminders), a **bike shop** (repair tickets for our bikes) and **location sharing**. Finances come later (see `todo.md`).
+A household tracker for two people (Mace and Risa). It has a **shopping list**, **chores** (with points and 7am reminders), a **bike shop** (repair tickets for our bikes), **recipes** and **location sharing**. Finances come later (see `todo.md`).
 
 It runs as:
 - a **website**, for laptops, served by a Rust server on Heroku;
@@ -50,6 +50,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `GET /api/shopping` | Unbought items, priority first |
 | `POST /api/shopping` | Add `{item_name, quantity?, notes?, priority?}`; `added_by` comes from the login |
 | `POST /api/shopping/got` | `{ids: [...]}` marks items bought; `got_by` comes from the login |
+| `POST /api/shopping/bulk` | `{items: [names], notes?}` adds several items (quantity 1) with **one** activity alert; used by recipes |
 | `PUT /api/shopping/{id}`, `DELETE /api/shopping/{id}` | Edit `{item_name, quantity, notes, priority}` or delete an item nobody has bought yet (no alerts) |
 | `GET /api/chores` | Unfinished chores, soonest first |
 | `POST /api/chores` | Add `{chore_name, points?, notes?, kind, ...}` where kind is `once` + `due_date`, `weekly` + `weekday` (0 = Sunday), or `hours` + `every_hours` |
@@ -73,12 +74,14 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `POST /api/bike-tickets/{id}/status` | `{status: "open"\|"in_progress"\|"done", done_by?, notify?}`; done records who and when, reopening clears it |
 | `POST /api/bike-tickets/{id}/labor` | Add a labor item `{name, note?}` to an unfinished ticket |
 | `POST /api/bike-labor/{id}`, `DELETE /api/bike-labor/{id}` | Tick an item `{done: true/false}` (the first tick moves an open ticket to in progress); remove it |
+| `GET /api/recipes`, `POST /api/recipes` | All recipes `[{id, title}]`, A to Z; add `{title, source?, body?}` |
+| `GET`/`PUT`/`DELETE /api/recipes/{id}` | One recipe `{id, title, source, body, added_by}`; edit (same fields) or delete. No alerts |
 
 ### The website (`web/`)
 **Astro**, built as static files (`npm run build` → `web/dist`). Data loads in the browser with `fetch`; there is no server-side rendering.
 
 - `layouts/Layout.astro`: page shell and styles (phone-first, automatic dark mode). Sends logged-out visitors to `/login` unless the page passes `requireAuth={false}`.
-- `pages/`: `index` (grid of buttons, `components/TileGrid.astro`; a tile with a `badge` id gets a count bubble, which the Bike shop tile uses for the repair queue), `shopping`, `chores`, `bikes/` (the bike shop, see below), `where` (location sharing), `settings` (notifications), `login`. `PageHeader` takes an optional `back` link for pages inside a section.
+- `pages/`: `index` (grid of buttons, `components/TileGrid.astro`; a tile with a `badge` id gets a count bubble, which the Bike shop and Repair queue tiles use for the repair queue, via `lib/bikes/queue-count.ts`), `shopping`, `chores`, `bikes/` (the bike shop, see below), `recipes/` (see below), `where` (location sharing), `settings` (notifications), `login`. `PageHeader` takes an optional `back` link for pages inside a section.
 - `lib/api.ts`: `fetch` wrapper that adds the token and turns errors into exceptions. A rejected saved token logs you out.
 - `lib/auth.ts`: token and name in `localStorage`.
 - `lib/tauri.ts`: `inTauri()` tells the app from a browser; `openExternal()` opens links outside the app.
@@ -86,7 +89,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 - `lib/background.ts`: calls the background-location plugin.
 - `lib/activity.ts`: `ensureActivityAlerts()` switches on activity alerts in the background job (see Notifications).
 - `layouts/Layout.astro` runs two phone tasks on every logged-in page load: `refreshRemindersIfStale()` and `ensureActivityAlerts()`. Both do nothing in a browser.
-- Item text is always set with `textContent`, never `innerHTML`. The one exception is bike ticket notes, which are formatted HTML that the server cleans before storing (`server/src/bikes/notes.rs`).
+- Item text is always set with `textContent`, never `innerHTML`. The exceptions are bike ticket notes and recipes, which are formatted HTML that the server cleans before storing (`server/src/rich_text.rs`).
 
 ### Chores
 **Each row in `chores` is one occurrence.** Finishing sets `done_by` and `date_complete`; if the chore repeats, the server inserts the next occurrence in the same transaction (`server/src/chores/finish.rs`, with `SELECT ... FOR UPDATE` so two phones can't both finish it). Only one occurrence of a recurring chore exists at a time, so the list never shows a pile of future "Take out trash".
@@ -102,13 +105,13 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 - **Reminders** (`lib/reminders.ts`): on the phone, for the next 7 mornings at 7am, one "Chores due today" and one "🔥 N overdue chores" notification, with fixed ids (2000+day, 3000+day) so each run replaces the last. They're rescheduled when the chores page loads or changes, when notifications are turned on, and on any page load if the last run was over 30 minutes ago. Both phones get them.
 
 ### Bike shop
-Repair tickets for our bikes. Pages are in `web/src/pages/bikes/`, a grid like the home page: **Repair queue**, **Request work**, **Bikes**, **Labor list**, **Import rides**, plus `bike/?id=` (one bike: distance, rides and work history). The server code is `server/src/bikes/` (one small file per job) and `routes/bike*.rs`.
+Repair tickets for our bikes. Pages are in `web/src/pages/bikes/`, a grid like the home page: **Repair queue**, **New work request** (`request`), **Bikes**, **Labor list**, **Import rides**, plus `bike/?id=` (one bike: distance, rides and work history). The server code is `server/src/bikes/` (one small file per job) and `routes/bike*.rs`.
 
 - **Bikes** belong to Mace or Risa, and either person can request or do work on any bike. Retiring a bike (in its edit form) hides it but keeps its history; only a bike with no tickets can be deleted.
 - **A ticket** is a bike, formatted notes, an optional needed-by date, and **labor** line items. Statuses: open → in progress → done. Items are ticked off one at a time (recording who and when), and the first tick moves an open ticket to in progress. **Done** asks "Done by: Me / <other person>", like chores. A done ticket can be reopened, but not edited or deleted.
 - **Labor list:** `bike_tasks` is a shared list of common tasks, by category. A new name typed on a ticket is added automatically (under "Other"); the Labor list page edits names and categories. Labor items point to their task, so **renaming a task renames it on every ticket**, past work included. Seeded with 17 common tasks.
 - **Parts:** each ticket shows a Parts section, which will come from a **shop inventory** built later. There is no parts table yet.
-- **Notes** use a small toolbar (`components/bikes/RichText.astro`: bold, italic, underline, lists, links; no images, because of the 5 MB database). The server keeps only those tags with **ammonia** (`bikes/notes.rs`, tested in `notes_tests.rs`), so nothing harmful reaches the other person's page.
+- **Notes** use a small toolbar (`components/bikes/RichText.astro`: bold, italic, underline, lists, links; no images, because of the 5 MB database). The server keeps only those tags with **ammonia** (`rich_text.rs` with `Kind::Notes`, tested in `rich_text_tests.rs`), so nothing harmful reaches the other person's page.
 - **Queue order:** by needed-by date (soonest first), then undated work, oldest first. There's no priority field: the date is the priority.
 - **Alerts:** creating a ticket ("Mace requested work on Risa's Surly Cross-Check: Lube chain") and finishing one go through activity alerts. Each has a checkbox, ticked by default: "Send notification of assigned bike" on the Request work form, and "Send notification of finished bike" next to Done by. Unticked, the page sends `notify: false` and no alert is recorded. Editing a ticket never alerts.
 - **Reminders** (`lib/bikes/reminders.ts`): opt in on the Settings page (stored per phone). At 7am on the needed-by day, and every morning after until it's done, one "🚲 Bike work needed" notification, ids 4000 + day.
@@ -118,6 +121,14 @@ Repair tickets for our bikes. Pages are in `web/src/pages/bikes/`, a grid like t
   - **A bike's distance = its starting distance + rides that started after that was set** (`SELECT_BIKE` in `bikes/queries.rs`). The starting distance is copied from Strava's gear page on the bike's page, so rides from before it are listed but never double-counted.
   - Distances are stored in metres and shown in miles (`miles()` in `lib/bikes/types.ts`).
   - Next step (not built): maintenance intervals per labor task ("Lube chain every 300 mi"), using distance since the task was last done on a ticket.
+
+### Recipes
+A title, an optional source link and formatted instructions. Pages are in `web/src/pages/recipes/`: the list (`index`, A to Z, with a search box that filters titles in the page, ignoring case and accents), one recipe (`recipe/?id=`) and the add/edit form (`edit/`, `edit/?id=`, with Delete). Server code is `server/src/recipes/` and `routes/recipes.rs`. Either person can edit or delete any recipe; recipes never send alerts.
+
+- **Editor:** `RichText.astro` with `headings` (H2, H3, and Text to go back to a paragraph; the recipe page's h1 is the title) and `richPaste`: pasting from a website keeps headings, paragraphs, lists, bold, italic and links, and drops the rest (`lib/rich-paste.ts`). Without `richPaste` (ticket notes) pasting is plain text. The server cleans it again with `rich_text::clean(.., Kind::Recipe)`, which also allows h2/h3 and up to 60,000 characters.
+- **Crossing off:** tapping any list item (ingredient or step) strikes it through and dims it (`lib/recipes/recipe.css`). This is deliberately **not saved**: refreshing the page clears it. Links in the recipe open outside the app.
+- **Screen stays on** while a recipe is open (`lib/recipes/wake-lock.ts`, the browser's Screen Wake Lock, asked for again when you come back to the page). Where the WebView doesn't support it, the screen sleeps as usual.
+- **Add to shopping list** (`lib/recipes/shopping.ts`): a checkbox for each bulleted item (or every list item if there are no bullets), sent to `POST /api/shopping/bulk` with notes "For <recipe>", so the other person gets one alert ("Mace added Flour, Eggs and 3 more to the shopping list").
 
 ### The Android app (`web/src-tauri/`)
 A **Tauri 2** app. In release builds it opens the Heroku site (`build.frontendDist` in `tauri.conf.json` is the Heroku URL), so **website changes reach the phones with a normal Heroku deploy**, without reinstalling. The site is served with `Cache-Control: no-cache` (`server/src/routes/web_files.rs`), so the app checks for a new version whenever it loads a page. An app left open in the background keeps showing the page it has until it's swiped away and reopened, or until you move to another page. A new APK is only needed when Rust, Kotlin, plugins, permissions or Tauri config change.
@@ -169,6 +180,7 @@ The JawsDB MySQL database is shared with the old Express app, which is still liv
 - `locations`: one row per report; only the last 24 hours per person are kept.
 - `events`: activity alerts (`user_id`, `message`, `created_at`); rows older than 7 days are deleted when new ones are added.
 - Bike shop: `bikes` (with `strava_bike_id`, `start_distance_m`, `start_distance_at`), `bike_rides` (imported rides, about 100 bytes each), `bike_tickets` (status ENUM `open`/`in_progress`/`done`, `needed_by` DATE), `bike_ticket_labor` (deleted with its ticket) and `bike_tasks` (unique `name`).
+- `recipes`: `title`, `source`, `body` (cleaned HTML, TEXT), `added_by`, `created_at`, `updated_at`.
 - ENUM columns are selected with `CAST(col AS CHAR)` so they map to a Rust `String`.
 - **JawsDB's free plan is limited to 5 MB**, so avoid tables that grow without limit.
 

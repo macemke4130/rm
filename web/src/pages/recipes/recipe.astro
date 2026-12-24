@@ -1,0 +1,85 @@
+---
+// One recipe (/recipes/recipe/?id=3). Tapping a list item (an ingredient or a step)
+// crosses it off. That's only on this screen: refreshing the page clears it.
+// The screen stays on while the recipe is open.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import '../../lib/recipes/recipe.css';
+---
+
+<Layout title="Recipe">
+  <PageHeader title="Recipe" back={{ href: '/recipes/', label: 'Recipes' }} />
+  <p id="recipe-error" class="error" role="alert"></p>
+  <article id="recipe" hidden>
+    <p class="source" id="recipe-source" hidden>From <a href="#"></a></p>
+    <div id="recipe-body" class="recipe-body"></div>
+    <p class="muted hint">Tap an ingredient or step to cross it off.</p>
+
+    <details id="shopping-panel">
+      <summary>Add to shopping list</summary>
+      <p class="muted">Tick what you need. Each becomes its own item, noted “For <span id="for-title"></span>”.</p>
+      <div id="shopping-choices"></div>
+      <button type="button" id="shopping-add">Add to shopping list</button>
+      <p id="shopping-status" role="status"></p>
+    </details>
+
+    <a id="edit-link" class="quiet-link" href="#">Edit recipe</a>
+  </article>
+</Layout>
+
+<style>
+  #recipe-error:empty, #shopping-status:empty, [hidden] { display: none; }
+  .source { margin: -0.5rem 0 1rem; font-size: 0.9rem; overflow-wrap: anywhere; }
+  .hint { font-size: 0.8rem; margin: 1.25rem 0; }
+  details { padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; margin-bottom: 1.5rem; }
+  summary { font-weight: 600; cursor: pointer; }
+  details p { font-size: 0.85rem; }
+  #shopping-choices { display: grid; gap: 0.45rem; margin-bottom: 0.8rem; }
+  #shopping-choices :global(label) { display: flex; gap: 0.55rem; align-items: flex-start; font-size: 0.95rem; }
+  #shopping-choices :global(input) { width: 1.2rem; height: 1.2rem; flex: none; margin-top: 0.1rem; accent-color: var(--accent); }
+  .quiet-link { display: inline-block; padding: 0.5rem 0; font-weight: 600; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { openExternal } from '../../lib/tauri';
+  import type { Recipe } from '../../lib/recipes/types';
+  import { keepScreenOn } from '../../lib/recipes/wake-lock';
+  import { setupShopping } from '../../lib/recipes/shopping';
+
+  const id = Number(new URLSearchParams(location.search).get('id'));
+  const error = document.querySelector<HTMLParagraphElement>('#recipe-error')!;
+  const body = document.querySelector<HTMLDivElement>('#recipe-body')!;
+
+  // Cross off (or un-cross) the tapped list item. closest('li') picks the innermost
+  // item, so a sub-list's items cross off on their own. Links still open.
+  body.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement;
+    const link = target.closest('a');
+    if (link) {
+      event.preventDefault(); // in the app a plain link would replace this page
+      return void openExternal(link.href);
+    }
+    target.closest('li')?.classList.toggle('crossed');
+  });
+
+  async function load() {
+    const recipe = await api<Recipe>(`/api/recipes/${id}`);
+    document.querySelector('h1')!.textContent = document.title = recipe.title;
+    if (recipe.source) {
+      const source = document.querySelector<HTMLParagraphElement>('#recipe-source')!;
+      const link = source.querySelector('a')!;
+      link.href = recipe.source;
+      link.textContent = new URL(recipe.source).hostname.replace(/^www\./, '');
+      link.addEventListener('click', (event) => (event.preventDefault(), openExternal(recipe.source!)));
+      source.hidden = false;
+    }
+    body.innerHTML = recipe.body ?? '<p class="muted">No instructions yet.</p>'; // cleaned by the server
+    document.querySelector<HTMLAnchorElement>('#edit-link')!.href = `/recipes/edit/?id=${id}`;
+    setupShopping(recipe, body);
+    document.querySelector<HTMLElement>('#recipe')!.hidden = false;
+  }
+
+  load().catch((e) => (error.textContent = (e as Error).message));
+  keepScreenOn();
+</script>

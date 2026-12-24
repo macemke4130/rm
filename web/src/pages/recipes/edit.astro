@@ -1,0 +1,85 @@
+---
+// Add a recipe (/recipes/edit/) or edit one (/recipes/edit/?id=3). Either person can
+// edit or delete any recipe. Pasting from a website keeps its headings and lists.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import RichText from '../../components/bikes/RichText.astro';
+---
+
+<Layout title="New recipe">
+  <PageHeader title="New recipe" back={{ href: '/recipes/', label: 'Recipes' }} />
+  <form id="recipe-form">
+    <label>Title <input name="title" required maxlength="120" /></label>
+    <label>Source <input name="source" type="url" maxlength="500" placeholder="https://…" /></label>
+    <p class="muted hint">Optional: a link to where the recipe came from.</p>
+    <div class="field">
+      <span>Recipe</span>
+      <RichText id="recipe-body" headings richPaste />
+    </div>
+    <p class="muted hint">Use bulleted lists for ingredients (they can go on the shopping list) and numbered lists for steps.</p>
+    <p id="recipe-error" class="error" role="alert"></p>
+    <button type="submit" id="recipe-submit">Add recipe</button>
+    <button type="button" id="recipe-cancel" class="quiet">Cancel</button>
+    <button type="button" id="recipe-delete" class="quiet danger" hidden>Delete recipe</button>
+  </form>
+</Layout>
+
+<style>
+  form { display: grid; gap: 0.75rem; }
+  label, .field { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  .hint { margin: -0.5rem 0 0; font-size: 0.8rem; }
+  :global(#recipe-body) { min-height: 16rem; }
+  #recipe-error:empty, [hidden] { display: none; }
+  #recipe-delete { margin-top: 1.5rem; color: var(--danger); }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import type { Recipe } from '../../lib/recipes/types';
+
+  const editId = Number(new URLSearchParams(location.search).get('id')) || null;
+  const form = document.querySelector<HTMLFormElement>('#recipe-form')!;
+  const title = form.elements.namedItem('title') as HTMLInputElement;
+  const source = form.elements.namedItem('source') as HTMLInputElement;
+  const body = document.querySelector<HTMLDivElement>('#recipe-body')!;
+  const error = document.querySelector<HTMLParagraphElement>('#recipe-error')!;
+  const deleteButton = document.querySelector<HTMLButtonElement>('#recipe-delete')!;
+  const recipePage = () => `/recipes/recipe/?id=${editId}`;
+
+  async function setup() {
+    if (!editId) return;
+    const recipe = await api<Recipe>(`/api/recipes/${editId}`);
+    document.querySelector('h1')!.textContent = document.title = 'Edit recipe';
+    document.querySelector('#recipe-submit')!.textContent = 'Save changes';
+    title.value = recipe.title;
+    source.value = recipe.source ?? '';
+    body.innerHTML = recipe.body ?? ''; // cleaned by the server
+    deleteButton.hidden = false;
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    error.textContent = '';
+    const recipe = { title: title.value, source: source.value || null, body: body.textContent?.trim() ? body.innerHTML : null };
+    try {
+      const saved = await api<Recipe>(editId ? `/api/recipes/${editId}` : '/api/recipes', { method: editId ? 'PUT' : 'POST', body: recipe });
+      location.replace(`/recipes/recipe/?id=${saved.id}`); // replace: Back skips this form
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+
+  document.querySelector('#recipe-cancel')!.addEventListener('click', () => (location.href = editId ? recipePage() : '/recipes/'));
+
+  deleteButton.addEventListener('click', async () => {
+    if (!confirm(`Delete “${title.value}”? This can't be undone.`)) return;
+    try {
+      await api(`/api/recipes/${editId}`, { method: 'DELETE' });
+      location.replace('/recipes/');
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+
+  setup().catch((e) => (error.textContent = (e as Error).message));
+</script>

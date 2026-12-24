@@ -1,5 +1,6 @@
 // A repair ticket and its labor line items, and what the page sends to create or edit one.
-use super::{notes, optional, tasks};
+use super::{optional, tasks};
+use crate::rich_text::{self, Kind};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +9,7 @@ pub struct Ticket {
     pub id: i32,
     pub bike_id: i32,
     pub status: String, // "open", "in_progress" or "done"
-    pub notes: Option<String>, // cleaned HTML (notes.rs)
+    pub notes: Option<String>, // cleaned HTML (rich_text.rs)
     pub needed_by: Option<NaiveDate>,
     pub requested_by: String,
     pub created_at: DateTime<Utc>,
@@ -60,6 +61,6 @@ impl TicketInput {
             return Err("That's a lot of labor items: split it into two tickets");
         }
         let labor = self.labor.into_iter().map(NewLabor::clean).collect::<Result<_, _>>()?;
-        Ok(TicketInput { notes: notes::clean(self.notes)?, labor, ..self })
+        Ok(TicketInput { notes: rich_text::clean(self.notes, Kind::Notes)?, labor, ..self })
     }
 }

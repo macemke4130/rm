@@ -12,8 +12,10 @@ mod health;
 mod locations;
 mod login;
 mod me;
+mod recipes;
 mod rides;
 mod shopping;
+mod shopping_bulk;
 mod shopping_edit;
 mod web_files;
 
@@ -28,6 +30,7 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/me", get(me::me))
         .route("/api/shopping", get(shopping::list).post(shopping::add))
         .route("/api/shopping/got", post(shopping::got))
+        .route("/api/shopping/bulk", post(shopping_bulk::add))
         .route("/api/shopping/{id}", put(shopping_edit::update).delete(shopping_edit::delete))
         .route("/api/chores", get(chores::list).post(chores::add))
         .route("/api/chores/points", get(chore_actions::totals))
@@ -48,6 +51,8 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/bike-tickets/{id}/status", post(bike_ticket_actions::set_status))
         .route("/api/bike-tickets/{id}/labor", post(bike_labor::add))
         .route("/api/bike-labor/{id}", post(bike_labor::tick).delete(bike_labor::remove))
+        .route("/api/recipes", get(recipes::list).post(recipes::add))
+        .route("/api/recipes/{id}", get(recipes::one).put(recipes::update).delete(recipes::delete))
         .route("/api/location", post(locations::report))
         .route("/api/locations", get(locations::latest))
         // Any other URL is a file from the web interface (e.g. / or /login).

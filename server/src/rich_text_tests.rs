@@ -1,8 +1,8 @@
-// Tests for cleaning ticket notes: formatting stays, anything risky goes.
-use super::notes::clean;
+// Tests for cleaning formatted text: formatting stays, anything risky goes.
+use super::rich_text::{clean, Kind};
 
 fn cleaned(html: &str) -> Option<String> {
-    clean(Some(html.to_string())).unwrap()
+    clean(Some(html.to_string()), Kind::Notes).unwrap()
 }
 
 #[test]
@@ -30,10 +30,18 @@ fn makes_links_safe() {
 fn empty_notes_become_none() {
     assert_eq!(cleaned("<p><br></p>"), None);
     assert_eq!(cleaned("<div>&nbsp;</div>"), None);
-    assert_eq!(clean(None).unwrap(), None);
+    assert_eq!(clean(None, Kind::Notes).unwrap(), None);
 }
 
 #[test]
 fn rejects_huge_notes() {
-    assert!(clean(Some("a".repeat(20_001))).is_err());
+    assert!(clean(Some("a".repeat(20_001)), Kind::Notes).is_err());
+}
+
+#[test]
+fn recipes_keep_headings_but_notes_dont() {
+    let html = "<h2>Ingredients</h2><ul><li>2 eggs</li></ul><h1>Big</h1>";
+    let recipe = clean(Some(html.to_string()), Kind::Recipe).unwrap();
+    assert_eq!(recipe.as_deref(), Some("<h2>Ingredients</h2><ul><li>2 eggs</li></ul>Big"));
+    assert_eq!(cleaned(html).as_deref(), Some("Ingredients<ul><li>2 eggs</li></ul>Big"));
 }

@@ -1,14 +1,25 @@
 ---
 // A small formatted-text box: bold, italic, underline, lists, links. No images.
 // The page reads the HTML with `editor.innerHTML`; the server cleans it before saving.
+// Recipes also get `headings` (H2 and H3 under the page's h1 title, plus "Text" to go back) and
+// `richPaste` (pasting keeps headings, lists, bold and italic; otherwise plain text).
 interface Props {
   id: string;
+  headings?: boolean;
+  richPaste?: boolean;
 }
-const { id } = Astro.props;
+const { id, headings = false, richPaste = false } = Astro.props;
 ---
 
-<div class="rich-text">
+<div class="rich-text" data-rich-paste={richPaste ? '' : undefined}>
   <div class="toolbar" role="toolbar" aria-label="Formatting">
+    {headings && (
+      <>
+        <button type="button" data-block="h2" title="Heading (h2)">H2</button>
+        <button type="button" data-block="h3" title="Smaller heading (h3)">H3</button>
+        <button type="button" data-block="p" title="Normal text">Text</button>
+      </>
+    )}
     <button type="button" data-command="bold" title="Bold"><b>B</b></button>
     <button type="button" data-command="italic" title="Italic"><i>I</i></button>
     <button type="button" data-command="underline" title="Underline"><u>U</u></button>
@@ -25,13 +36,21 @@ const { id } = Astro.props;
   .toolbar button { padding: 0.3rem 0.6rem; background: transparent; color: var(--text); font-weight: 500; }
   .toolbar button:active { background: var(--line); }
   .editor { min-height: 6rem; padding: 0.7rem 0.8rem; outline: none; }
+  .editor :global(h2) { font-size: 1.15rem; margin: 0.6rem 0 0.2rem; }
+  .editor :global(h3) { font-size: 1rem; margin: 0.5rem 0 0.15rem; }
 </style>
 
 <script>
+  import { tidyPastedHtml } from '../../lib/rich-paste';
+
   // execCommand is old, but every browser still supports it, and it's all a toolbar
   // this small needs. (A full editor library would be far bigger than the rest of the page.)
   document.querySelectorAll<HTMLElement>('.rich-text').forEach((box) => {
     const editor = box.querySelector<HTMLElement>('.editor')!;
+    box.querySelectorAll<HTMLButtonElement>('[data-block]').forEach((button) => {
+      button.addEventListener('mousedown', (event) => event.preventDefault());
+      button.addEventListener('click', () => document.execCommand('formatBlock', false, `<${button.dataset.block}>`));
+    });
     box.querySelectorAll<HTMLButtonElement>('[data-command]').forEach((button) => {
       // Keep the text selection: without this, tapping a button would deselect it.
       button.addEventListener('mousedown', (event) => event.preventDefault());
@@ -44,9 +63,12 @@ const { id } = Astro.props;
         document.execCommand('createLink', false, url);
       });
     });
-    // Paste as plain text, so styles from other pages don't come along.
+    // Paste as plain text, so styles from other pages don't come along. With richPaste,
+    // keep the useful structure (headings, lists, bold, italic) and still drop styles.
     editor.addEventListener('paste', (event) => {
       event.preventDefault();
+      const html = event.clipboardData?.getData('text/html');
+      if (box.dataset.richPaste !== undefined && html) return void document.execCommand('insertHTML', false, tidyPastedHtml(html));
       document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') ?? '');
     });
   });

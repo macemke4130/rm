@@ -8,6 +8,10 @@ mod db;
 mod error;
 mod events;
 mod locations;
+mod recipes;
+mod rich_text;
+#[cfg(test)]
+mod rich_text_tests;
 mod rides;
 mod routes;
 mod shopping;

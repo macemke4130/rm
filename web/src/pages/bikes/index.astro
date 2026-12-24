@@ -5,8 +5,8 @@ import PageHeader from '../../components/PageHeader.astro';
 import TileGrid from '../../components/TileGrid.astro';
 
 const sections = [
-  { href: '/bikes/queue/', label: 'Repair queue', icon: '🔧' },
-  { href: '/bikes/request/', label: 'Request work', icon: '📝' },
+  { href: '/bikes/queue/', label: 'Repair queue', icon: '🔧', badge: 'repair-queue-count' },
+  { href: '/bikes/request/', label: 'New work request', icon: '📝' },
   { href: '/bikes/list/', label: 'Bikes', icon: '🚲' },
   { href: '/bikes/labor/', label: 'Labor list', icon: '📋' },
   { href: '/bikes/import/', label: 'Import rides', icon: '📥' },
@@ -17,3 +17,9 @@ const sections = [
   <PageHeader title="Bike shop" />
   <TileGrid tiles={sections} />
 </Layout>
+
+<script>
+  import { showQueueCount } from '../../lib/bikes/queue-count';
+
+  showQueueCount('repair-queue-count'); // the count bubble on the Repair queue tile
+</script>

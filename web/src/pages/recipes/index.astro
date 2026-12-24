@@ -1,0 +1,63 @@
+---
+// Recipes: every recipe A to Z, with a search box that filters titles as you type.
+// The search runs in the page: the whole list is loaded once, and it's small.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+---
+
+<Layout title="Recipes">
+  <PageHeader title="Recipes" />
+  <div class="bar">
+    <input type="search" id="recipe-search" placeholder="Search recipes" aria-label="Search recipes" autocomplete="off" />
+    <a href="/recipes/edit/" class="button">+ New</a>
+  </div>
+  <p id="recipe-status" class="muted" role="status"></p>
+  <ul id="recipe-list"></ul>
+</Layout>
+
+<style>
+  .bar { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+  .bar input { flex: 1; }
+  .button { display: inline-flex; align-items: center; padding: 0 1rem; border-radius: 0.6rem; background: var(--accent); color: var(--accent-text); font-weight: 600; text-decoration: none; white-space: nowrap; }
+  #recipe-status:empty { display: none; }
+  #recipe-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  #recipe-list :global(a) { display: block; padding: 0.85rem 0.9rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; font-weight: 600; text-decoration: none; color: var(--text); }
+  #recipe-list :global(li[hidden]) { display: none; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { simplify, type RecipeSummary } from '../../lib/recipes/types';
+
+  const search = document.querySelector<HTMLInputElement>('#recipe-search')!;
+  const list = document.querySelector<HTMLUListElement>('#recipe-list')!;
+  const status = document.querySelector<HTMLParagraphElement>('#recipe-status')!;
+  let rows: { row: HTMLLIElement; title: string }[] = [];
+
+  function filter() {
+    const words = simplify(search.value).split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const { row, title } of rows) {
+      row.hidden = !words.every((word) => title.includes(word)); // all words, any order
+      if (!row.hidden) shown++;
+    }
+    status.textContent = rows.length === 0 ? 'No recipes yet. Tap + New to add one.' : shown === 0 ? 'No recipes match.' : '';
+  }
+
+  async function load() {
+    const recipes = await api<RecipeSummary[]>('/api/recipes'); // already A to Z
+    rows = recipes.map((recipe) => {
+      const row = document.createElement('li');
+      const link = Object.assign(document.createElement('a'), { href: `/recipes/recipe/?id=${recipe.id}`, textContent: recipe.title });
+      row.append(link);
+      return { row, title: simplify(recipe.title) };
+    });
+    list.replaceChildren(...rows.map(({ row }) => row));
+    filter();
+  }
+
+  search.addEventListener('input', filter);
+  load().catch((e) => (status.textContent = (e as Error).message));
+  // Back from a recipe can show a saved copy of this page: reload in case one was added.
+  addEventListener('pageshow', (event) => event.persisted && load().catch(() => {}));
+</script>

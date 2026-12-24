@@ -7,7 +7,7 @@ import PageHeader from '../../components/PageHeader.astro';
 ---
 
 <Layout title="Import rides">
-  <PageHeader title="Import rides" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <PageHeader title="Import rides" trail={[{ href: '/bikes/', label: 'Bike shop' }]} />
   <details class="how">
     <summary>How to copy your rides from Strava</summary>
     <ol>

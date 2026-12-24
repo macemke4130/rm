@@ -1,8 +1,12 @@
 // The app's Rust side. On Android, Tauri calls run() when the app starts.
-// Phone features (location, notifications) will be registered here as plugins.
+// Phone features (location, notifications, barcode scanning) are registered here as plugins.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // The barcode scanner only exists on phones (Bike shop → Add item → Scan UPC).
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_geolocation::init())

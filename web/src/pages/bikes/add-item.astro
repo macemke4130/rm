@@ -1,0 +1,142 @@
+---
+// Add an item to the inventory (/bikes/add-item/) by scanning its UPC or entering it manually.
+// A barcode we already have goes to that item's page, to add stock there. While typing a
+// name, items with similar names are offered too ("Same as one of these?"), for parts without
+// a UPC. From elsewhere: ?ticket=12 reserves the new stock on that ticket afterwards, and
+// ?install=3 goes back to bike 3's page ready to install it (lib/bikes/use-stock.ts).
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import PartForm from '../../components/bikes/PartForm.astro';
+---
+
+<Layout title="Add item">
+  <PageHeader title="Add item" trail={[{ href: '/bikes/', label: 'Bike shop' }, { href: '/bikes/inventory/', label: 'Inventory' }]} />
+
+  <section id="start">
+    <button type="button" id="scan" hidden>📷 Scan UPC</button>
+    <form id="upc-form">
+      <label>UPC <input name="upc" inputmode="numeric" pattern="[0-9 ]*" maxlength="16" placeholder="The number under the barcode" /></label>
+      <button type="submit" class="secondary">Look up</button>
+    </form>
+    <button type="button" id="manual" class="secondary">✏️ Enter manually</button>
+  </section>
+
+  <p id="lookup-status" class="muted" role="status"></p>
+  <section id="similar" hidden>
+    <h2>Same as one of these?</h2>
+    <p class="muted small">Then add stock on its page instead, so it stays one item.</p>
+    <ul id="similar-list"></ul>
+  </section>
+
+  <PartForm />
+  <section id="added" hidden>
+    <p id="added-text"></p>
+    <a id="added-item" class="button">View item</a>
+    <a href="/bikes/add-item/" class="button secondary-link">Add another</a>
+  </section>
+</Layout>
+
+<style>
+  section { display: grid; gap: 0.75rem; margin-bottom: 1rem; }
+  section[hidden], #lookup-status:empty { display: none; }
+  #upc-form { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0.5rem; }
+  #upc-form label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  #similar { padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; gap: 0.4rem; }
+  #similar p { margin: 0; }
+  h2 { font-size: 1rem; margin: 0; }
+  .small { font-size: 0.85rem; }
+  #similar-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+  #similar-list :global(a) { font-weight: 600; text-decoration: none; }
+  #similar-list :global(small) { display: block; }
+  .button { display: inline-block; padding: 0.7rem 1.1rem; border-radius: 0.6rem; background: var(--accent); color: var(--accent-text); font-weight: 600; text-decoration: none; text-align: center; }
+  .secondary-link { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  :global(button.secondary) { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { inTauri } from '../../lib/tauri';
+  import { groupByItem, itemHref, loadParts, partLabel, type Item, type Part } from '../../lib/bikes/parts';
+  import { newItem, onPartSaved, hidePartForm } from '../../lib/bikes/part-form';
+  import { normalize, scanUpc } from '../../lib/bikes/scan';
+  import { flowSuffix, flowTarget, useStock } from '../../lib/bikes/use-stock';
+
+  interface Lookup {
+    upc: string;
+    existing: Item | null;
+    found: { name: string; brand: string | null; part_number: string | null } | null;
+    problem: string | null;
+  }
+
+  const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const status = $<HTMLParagraphElement>('#lookup-status');
+  const start = $<HTMLElement>('#start');
+  const nameInput = document.querySelector<HTMLInputElement>('#part-form input[name="name"]')!;
+
+  // After saving: reserve on a ticket, go back to a bike to install it, or offer "Add another".
+  onPartSaved(async (added) => {
+    if (!added) return;
+    if (flowTarget) return useStock(await api<Part>(`/api/parts/${added.part_id}`), status);
+    $('#added-text').textContent = `Added ${nameInput.value.trim()}.`;
+    $<HTMLAnchorElement>('#added-item').href = itemHref(added.item_id);
+    hidePartForm();
+    $<HTMLElement>('#similar').hidden = true;
+    $<HTMLElement>('#added').hidden = false;
+  });
+
+  async function lookUp(code: string) {
+    status.textContent = 'Looking up…';
+    try {
+      const result = await api<Lookup>(`/api/upc/${encodeURIComponent(code)}`);
+      // Already have it: add stock (or use some) on its page.
+      if (result.existing) return location.replace(itemHref(result.existing.id, flowSuffix));
+      start.hidden = true;
+      const found = result.found;
+      status.textContent = result.problem ?? (found ? 'Found it. Check the details and save.' : "Not found online. Fill in the details; the UPC is saved for next time.");
+      newItem({ upc: result.upc, name: found?.name ?? '', brand: found?.brand ?? null, part_number: found?.part_number ?? null }, { condition: 'new' });
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+  }
+
+  // "Same as one of these?": items whose name or brand shares a word with what's typed.
+  let items: Part[][] = [];
+  loadParts().then((parts) => (items = groupByItem(parts))).catch(() => {});
+  nameInput.addEventListener('input', () => {
+    const words = nameInput.value.toLowerCase().split(/\W+/).filter((word) => word.length > 2);
+    const matches = items.filter(([row]) => {
+      const text = `${partLabel(row)} ${row.part_number ?? ''}`.toLowerCase();
+      return words.some((word) => text.includes(word));
+    });
+    $<HTMLElement>('#similar').hidden = matches.length === 0;
+    $('#similar-list').replaceChildren(...matches.slice(0, 5).map((rows) => {
+      const li = document.createElement('li');
+      const link = Object.assign(document.createElement('a'), { href: itemHref(rows[0].item_id, flowSuffix), textContent: partLabel(rows[0]) });
+      const stock = rows.reduce((sum, row) => sum + row.quantity, 0);
+      const details = [rows[0].type_name, rows[0].part_number, `${stock} in stock`].filter(Boolean).join(' · ');
+      li.append(link, Object.assign(document.createElement('small'), { className: 'muted', textContent: details }));
+      return li;
+    }));
+  });
+
+  if (inTauri()) {
+    // The phone scans with the camera; typing the number stays as a fallback.
+    $<HTMLButtonElement>('#scan').hidden = false;
+    $('#scan').addEventListener('click', async () => {
+      try {
+        const code = await scanUpc();
+        if (code) lookUp(code);
+      } catch (e) {
+        status.textContent = (e as Error).message;
+      }
+    });
+  }
+
+  $<HTMLFormElement>('#upc-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const code = (($<HTMLFormElement>('#upc-form').elements.namedItem('upc') as HTMLInputElement).value).replace(/\s/g, '');
+    if (code) lookUp(normalize(code));
+  });
+  $('#manual').addEventListener('click', () => ((start.hidden = true), newItem({})));
+  if (flowTarget) status.textContent = `The new stock will go on ${flowTarget}.`;
+</script>

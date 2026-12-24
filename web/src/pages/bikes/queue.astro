@@ -5,7 +5,7 @@ import PageHeader from '../../components/PageHeader.astro';
 ---
 
 <Layout title="Repair queue">
-  <PageHeader title="Repair queue" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <PageHeader title="Repair queue" trail={[{ href: '/bikes/', label: 'Bike shop' }]} />
   <div class="top">
     <div class="filters" role="group" aria-label="Whose bikes">
       <button type="button" data-owner="" class="on">All</button>

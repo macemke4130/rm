@@ -1,0 +1,213 @@
+---
+// One inventory item (/bikes/inventory/item/?id=7, or ?upc=012345678905 which finds it):
+// its details (shared by all its stock; Edit changes them everywhere, past installs included),
+// the average price per item (over everything bought with a price, server/src/parts/average.rs),
+// a table of every stock row (condition, owner, quantity, price each, location), the copies
+// on bikes now, "＋ Add stock", and "Merge a duplicate" for the same part entered twice.
+// With ?ticket=12 or ?install=3 (coming from a ticket or a bike), each row in stock gets a
+// "Use" button and added stock goes straight there (lib/bikes/use-stock.ts).
+import Layout from '../../../layouts/Layout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+import PartForm from '../../../components/bikes/PartForm.astro';
+---
+
+<Layout title="Item">
+  <PageHeader title="Item" trail={[{ href: '/bikes/', label: 'Bike shop' }, { href: '/bikes/inventory/', label: 'Inventory' }]} />
+  <p id="status" class="muted" role="status">Loading…</p>
+  <p id="flow-hint" class="hint" hidden></p>
+
+  <section id="item" hidden>
+    <p id="average"></p>
+    <p id="details" class="muted"></p>
+    <div class="buttons">
+      <button type="button" id="edit-item" class="secondary">Edit details</button>
+      <button type="button" id="add-stock">＋ Add stock</button>
+    </div>
+    <PartForm />
+
+    <h2>Stock</h2>
+    <div class="scroll">
+      <table id="stock">
+        <thead><tr><th>Qty</th><th>Condition</th><th>Owner</th><th>Price each</th><th>Location</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div id="on-bikes" hidden>
+      <h2>On bikes now</h2>
+      <div class="scroll">
+        <table id="installed">
+          <thead><tr><th>Bike</th><th>End</th><th>Condition</th><th>Owner</th><th>Installed</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <details id="merge">
+      <summary>Merge a duplicate</summary>
+      <p class="muted small">Entered the same part twice? Choose the other one: its stock moves here and it's deleted. This item keeps its details.</p>
+      <input type="search" id="merge-search" placeholder="Search other items" aria-label="Search other items" />
+      <ul id="merge-list"></ul>
+    </details>
+  </section>
+</Layout>
+
+<style>
+  #status:empty, section[hidden], #on-bikes[hidden], .hint[hidden] { display: none; }
+  .hint { padding: 0.6rem 0.8rem; border-radius: 0.6rem; background: var(--card); border: 1px solid var(--accent); font-size: 0.9rem; }
+  #average { margin: 0 0 0.3rem; font-weight: 600; }
+  #average:empty { display: none; }
+  #details { margin: 0 0 0.75rem; }
+  .buttons { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+  h2 { font-size: 1rem; margin: 1.25rem 0 0.5rem; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--muted); padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 0.45rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  #stock :global(tr.empty td) { color: var(--muted); }
+  #stock :global(tr.extra td) { border-top: 0; padding-top: 0; font-size: 0.8rem; }
+  #stock :global(tr.has-extra td) { border-bottom: 0; }
+  #stock :global(td.qty) { font-weight: 700; }
+  #stock :global(td.actions) { text-align: right; white-space: nowrap; }
+  #stock :global(td.actions button) { padding: 0.25rem 0.6rem; font-size: 0.85rem; }
+  .small { font-size: 0.85rem; }
+  #merge { margin-top: 1.5rem; }
+  #merge summary { cursor: pointer; font-weight: 600; }
+  #merge-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+  #merge-list :global(button) { width: 100%; text-align: left; }
+  :global(button.secondary) { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+</style>
+
+<script>
+  import { api } from '../../../lib/api';
+  import { shortDate } from '../../../lib/bikes/types';
+  import { CONDITION_LABELS, POSITION_LABELS, dollars, groupByItem, itemHref, loadParts, partLabel, type ItemPage, type Part } from '../../../lib/bikes/parts';
+  import { addStock, editItem, editStock, hidePartForm, onPartSaved } from '../../../lib/bikes/part-form';
+  import { flowSuffix, flowTarget, useStock } from '../../../lib/bikes/use-stock';
+
+  const params = new URLSearchParams(location.search);
+  const id = Number(params.get('id'));
+  const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const status = $<HTMLParagraphElement>('#status');
+  let page: ItemPage | null = null;
+  let others: Part[][] = [];
+
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') =>
+    Object.assign(document.createElement(tag), { textContent: text, className });
+  const cells = (...texts: string[]) => texts.map((text) => el('td', text));
+  const button = (text: string, onClick: () => void, className = 'quiet') => {
+    const b = el('button', text, className);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  };
+
+  function stockRows(part: Part) {
+    const row = el('tr', '', part.quantity ? '' : 'empty');
+    const price = part.price_cents != null ? dollars(part.price_cents) : '';
+    row.append(el('td', String(part.quantity), 'qty'), ...cells(CONDITION_LABELS[part.condition], part.owner, price, part.location ?? ''));
+    const actions = el('td', '', 'actions');
+    if (flowTarget && part.quantity > 0) actions.append(button('Use', () => useStock(part, status).catch((e) => (status.textContent = e.message)), ''));
+    actions.append(button('Edit', () => editStock(part)));
+    row.append(actions);
+    // Notes and reservations go on a line of their own under the row.
+    const extra = [part.reserved ? `${part.reserved} on repair ticket` : '', part.notes ?? ''].filter(Boolean);
+    if (!extra.length) return [row];
+    row.classList.add('has-extra');
+    const more = el('tr', '', 'extra');
+    const cell = el('td', '', 'muted');
+    cell.colSpan = 6;
+    if (part.reserved) {
+      const link = el('a', `${part.reserved} on repair ticket`);
+      link.href = `/bikes/ticket/?id=${part.reserved_ticket_id}`;
+      cell.append(link, part.notes ? ` · ${part.notes}` : '');
+    } else cell.textContent = part.notes ?? '';
+    more.append(cell);
+    return [row, more];
+  }
+
+  function show(data: ItemPage) {
+    page = data;
+    const { item, stock, installed } = data;
+    document.title = $('h1').textContent = partLabel(item);
+    const upc = item.upc && `UPC ${item.upc}`;
+    const count = data.bought_with_price;
+    $('#average').textContent = data.average_price_cents == null ? ''
+      : `Average price per item: ${dollars(data.average_price_cents)} (from ${count} bought)`;
+    $('#details').textContent = [item.type_name ?? 'No type', item.brand, item.part_number, upc].filter(Boolean).join(' · ');
+    $('#stock tbody').replaceChildren(...stock.flatMap(stockRows));
+    $('#installed tbody').replaceChildren(...installed.map((copy) => {
+      const row = el('tr');
+      const bike = el('td');
+      const link = el('a', copy.bike);
+      link.href = `/bikes/bike/?id=${copy.bike_id}`;
+      bike.append(link);
+      const end = copy.position ? POSITION_LABELS[copy.position] : '';
+      row.append(bike, ...cells(end, CONDITION_LABELS[copy.condition], copy.owner, `${shortDate(copy.installed_at)} by ${copy.installed_by}`));
+      return row;
+    }));
+    $<HTMLElement>('#on-bikes').hidden = installed.length === 0;
+    $<HTMLElement>('#item').hidden = false;
+    status.textContent = '';
+    showMerge();
+  }
+
+  async function load() {
+    try {
+      show(await api<ItemPage>(`/api/items/${id}`));
+    } catch (e) {
+      // Deleting an item's last stock row deletes the item.
+      if ((e as Error).message === 'Item not found' && page) return location.replace('/bikes/inventory/');
+      status.textContent = (e as Error).message;
+    }
+  }
+
+  // Merge: any other item, searched by name.
+  function showMerge() {
+    const words = $<HTMLInputElement>('#merge-search').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = others.filter(([first]) => first.item_id !== id && words.every((word) => partLabel(first).toLowerCase().includes(word)));
+    $('#merge-list').replaceChildren(...shown.slice(0, 8).map(([first]) => {
+      const li = el('li');
+      li.append(button(`${partLabel(first)}${first.type_name ? ` · ${first.type_name}` : ''}`, async () => {
+        if (!confirm(`Move all of “${partLabel(first)}” into “${partLabel(page!.item)}” and delete it?`)) return;
+        try {
+          show(await api<ItemPage>(`/api/items/${id}/merge`, { method: 'POST', body: { from_item_id: first.item_id } }));
+          others = others.filter(([other]) => other.item_id !== first.item_id);
+          ($<HTMLDetailsElement>('#merge').open = false);
+        } catch (e) {
+          status.textContent = (e as Error).message;
+        }
+      }, 'secondary'));
+      return li;
+    }));
+  }
+  $('#merge').addEventListener('toggle', () => {
+    if (!others.length) loadParts().then((parts) => ((others = groupByItem(parts)), showMerge())).catch(() => {});
+  });
+  $('#merge-search').addEventListener('input', showMerge);
+
+  onPartSaved(async (added) => {
+    hidePartForm();
+    if (added && flowTarget) return useStock(await api<Part>(`/api/parts/${added.part_id}`), status);
+    load();
+  });
+  $('#edit-item').addEventListener('click', () => page && editItem(page.item));
+  $('#add-stock').addEventListener('click', () => addStock(id));
+
+  if (flowTarget) {
+    $('#flow-hint').textContent = `Tap Use on stock to put it on ${flowTarget}, or add stock.`;
+    $<HTMLElement>('#flow-hint').hidden = false;
+  }
+
+  if (params.get('upc')) {
+    // ?upc=: find the item with that barcode (in our own inventory; no online lookup).
+    const upc = params.get('upc')!.replace(/\s/g, '').replace(/^0(\d{12})$/, '$1');
+    loadParts()
+      .then((parts) => {
+        const found = parts.find((part) => part.upc === upc);
+        if (found) location.replace(itemHref(found.item_id, flowSuffix));
+        else status.textContent = `No item has UPC ${upc}.`;
+      })
+      .catch((e) => (status.textContent = (e as Error).message));
+  } else load();
+</script>

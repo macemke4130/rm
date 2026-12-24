@@ -82,6 +82,7 @@ export interface Ticket {
   done_by: string | null;
   done_at: string | null;
   labor: Labor[];
+  parts: import('./parts').TicketPart[];
 }
 
 export interface Task {

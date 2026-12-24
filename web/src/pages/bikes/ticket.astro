@@ -8,7 +8,7 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
 ---
 
 <Layout title="Repair ticket">
-  <PageHeader title="Repair ticket" back={{ href: '/bikes/queue/', label: 'Repair queue' }} />
+  <PageHeader title="Repair ticket" trail={[{ href: '/bikes/', label: 'Bike shop' }, { href: '/bikes/queue/', label: 'Repair queue' }]} />
   <p id="ticket-status" class="muted" role="status">Loading…</p>
   <div id="ticket"></div>
   <!-- More labor can be added while the ticket isn't done: "＋ Add labor" opens the picker.
@@ -46,6 +46,7 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
   import { scheduleBikeReminders } from '../../lib/bikes/reminders';
   import { ticketCard } from '../../lib/bikes/ticket-card';
   import { loadBikes, loadStatuses, type Ticket } from '../../lib/bikes/types';
+  import type { BikePart } from '../../lib/bikes/parts';
 
   const id = Number(new URLSearchParams(location.search).get('id'));
   const status = document.querySelector<HTMLParagraphElement>('#ticket-status')!;
@@ -121,11 +122,12 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
   async function load() {
     try {
       const [ticket, bikes, statuses] = await Promise.all([api<Ticket>(`/api/bike-tickets/${id}`), loadBikes(), loadStatuses()]);
+      const bikeParts = await api<BikePart[]>(`/api/bikes/${ticket.bike_id}/parts`);
       const deleted = () => (refreshReminders(), location.replace('/bikes/queue/'));
       const fail = (message: string) => (pendingError = message);
       const changed = () => (refreshReminders(), load());
       current = ticket;
-      const parts = { statuses, deleted, notesEditor: notesSection, laborAdder: laborSection };
+      const parts = { statuses, bikeParts, deleted, notesEditor: notesSection, laborAdder: laborSection };
       box.replaceChildren(ticketCard(ticket, bikes.find((bike) => bike.id === ticket.bike_id), changed, fail, parts));
       showNotes(ticket);
       status.textContent = pendingError;

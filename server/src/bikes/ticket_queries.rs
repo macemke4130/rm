@@ -1,4 +1,5 @@
-// Database queries for repair tickets. Each ticket comes back with its labor items.
+// Database queries for repair tickets. Each ticket comes back with its labor items and parts.
+// Deleting is in ticket_delete.rs.
 use super::labor;
 use super::ticket::{Ticket, TicketInput};
 use sqlx::MySqlPool;
@@ -33,6 +34,7 @@ pub async fn list(pool: &MySqlPool, which: Which) -> sqlx::Result<Vec<Ticket>> {
     }
     let mut tickets: Vec<Ticket> = query.fetch_all(pool).await?;
     labor::attach(pool, &mut tickets).await?;
+    crate::parts::on_ticket::attach(pool, &mut tickets).await?;
     Ok(tickets)
 }
 
@@ -60,10 +62,4 @@ pub async fn update(pool: &MySqlPool, id: i32, input: &TicketInput) -> sqlx::Res
     let result = sqlx::query(sql).bind(input.bike_id).bind(&input.notes).bind(input.needed_by)
         .bind(id).execute(pool).await?;
     Ok(result.rows_affected())
-}
-
-/// Deletes an unfinished ticket (its labor goes too: ON DELETE CASCADE).
-pub async fn delete_unfinished(pool: &MySqlPool, id: i32) -> sqlx::Result<u64> {
-    let sql = "DELETE FROM bike_tickets WHERE id = ? AND status <> 'done'";
-    Ok(sqlx::query(sql).bind(id).execute(pool).await?.rows_affected())
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "RM",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "com.lucasmace.household",
   "build": {
     "frontendDist": "https://rm-app-eeb931f0755b.herokuapp.com",

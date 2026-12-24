@@ -13,6 +13,7 @@ pub mod statuses;
 pub mod task_edit;
 pub mod tasks;
 pub mod ticket;
+pub mod ticket_delete;
 pub mod ticket_queries;
 
 use serde::Serialize;

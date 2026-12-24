@@ -8,7 +8,7 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
 ---
 
 <Layout title="New work request">
-  <PageHeader title="New work request" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <PageHeader title="New work request" trail={[{ href: '/bikes/', label: 'Bike shop' }]} />
   <form id="ticket-form">
     <label>Bike <select name="bike_id" required></select></label>
     <p id="no-bikes" class="muted" hidden>No bikes yet: <a href="/bikes/list/">add one first</a>.</p>

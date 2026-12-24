@@ -2,6 +2,7 @@
 mod bike_distance;
 mod bike_labor;
 mod bike_labor_note;
+mod bike_parts;
 mod bike_statuses;
 mod bike_tasks;
 mod bike_ticket_actions;
@@ -14,12 +15,18 @@ mod health;
 mod locations;
 mod login;
 mod me;
+mod part_types;
+mod item_stock;
+mod items;
+mod parts;
 mod recipes;
 mod rides;
 mod shopping;
 mod shopping_bulk;
 mod shopping_edit;
 mod storage;
+mod ticket_parts;
+mod upc;
 mod web_files;
 
 use crate::{config::Config, cors, state::AppState};
@@ -47,6 +54,19 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/bikes/{id}/rides", get(bike_distance::rides))
         .route("/api/rides/import", post(rides::import))
         .route("/api/rides/unlinked", get(rides::unlinked))
+        .route("/api/bikes/{id}/parts", get(bike_parts::list).post(bike_parts::add))
+        .route("/api/bike-parts/{id}/remove", post(bike_parts::remove))
+        .route("/api/parts", get(parts::list))
+        .route("/api/parts/{id}", get(parts::one).put(parts::update).delete(parts::delete))
+        .route("/api/items", post(item_stock::add))
+        .route("/api/items/{id}", get(items::one).put(items::update).delete(items::delete))
+        .route("/api/items/{id}/stock", post(item_stock::add_stock))
+        .route("/api/items/{id}/merge", post(item_stock::merge))
+        .route("/api/part-types", get(part_types::list).post(part_types::add))
+        .route("/api/part-types/{id}", put(part_types::rename).delete(part_types::delete))
+        .route("/api/upc/{code}", get(upc::lookup))
+        .route("/api/bike-tickets/{id}/parts", post(ticket_parts::add))
+        .route("/api/ticket-parts/{id}", delete(ticket_parts::remove))
         .route("/api/bike-tasks", get(bike_tasks::list).post(bike_tasks::save))
         .route("/api/bike-tasks/{id}", put(bike_tasks::update).delete(bike_tasks::delete))
         .route("/api/bike-statuses", get(bike_statuses::list).post(bike_statuses::add))

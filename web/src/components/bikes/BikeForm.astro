@@ -1,9 +1,14 @@
 ---
-// Form for adding a bike, and for editing one (a bike's Edit button fills it in).
-// Editing can also retire a bike, or delete one that has no work history.
+// Form for adding a bike (the Bikes page), and for editing one (the bike page's Edit button
+// fills it in). Editing can also retire a bike, or delete one that has no work history.
+// `editOnly` (the bike page): hidden until Edit, and deleting goes back to the Bikes list.
+interface Props {
+  editOnly?: boolean;
+}
+const { editOnly = false } = Astro.props;
 ---
 
-<details id="bike-form-panel">
+<details id="bike-form-panel" data-edit-only={editOnly ? '' : undefined} hidden={editOnly}>
   <summary id="bike-form-title">Add a bike</summary>
   <form id="bike-form">
     <label>Who owns it
@@ -24,6 +29,7 @@
 </details>
 
 <style>
+  details[hidden] { display: none; }
   details { margin-bottom: 1rem; padding: 0.6rem 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
   summary { cursor: pointer; font-weight: 600; color: var(--accent); }
   form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.75rem; }
@@ -48,6 +54,7 @@
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   const show = (selector: string, visible: boolean) => (document.querySelector<HTMLElement>(selector)!.hidden = !visible);
   const TEXT_FIELDS = ['brand', 'model', 'nickname', 'color', 'serial_number'] as const;
+  const editOnly = panel.hasAttribute('data-edit-only');
   let editing: Bike | null = null;
 
   function reset() {
@@ -59,6 +66,7 @@
     document.querySelector('#bike-form-submit')!.textContent = 'Add bike';
     ['#bike-form-cancel', '#bike-form-delete', '#bike-retired-field'].forEach((selector) => show(selector, false));
     error.textContent = '';
+    if (editOnly) panel.hidden = true;
   }
 
   // A bike's Edit button sends this event with the bike.
@@ -74,6 +82,7 @@
     document.querySelector('#bike-form-title')!.textContent = 'Edit bike';
     document.querySelector('#bike-form-submit')!.textContent = 'Save';
     ['#bike-form-cancel', '#bike-form-delete', '#bike-retired-field'].forEach((selector) => show(selector, true));
+    panel.hidden = false;
     panel.open = true;
     panel.scrollIntoView({ behavior: 'smooth' });
   });
@@ -98,6 +107,7 @@
     if (!editing || !confirm(`Delete this bike? (Only possible if it has no work history.)`)) return;
     try {
       await api(`/api/bikes/${editing.id}`, { method: 'DELETE' });
+      if (editOnly) return location.replace('/bikes/list/');
       reset();
       panel.open = false;
       document.dispatchEvent(new Event('bikes-changed'));

@@ -6,7 +6,7 @@ import PageHeader from '../../components/PageHeader.astro';
 ---
 
 <Layout title="Labor list">
-  <PageHeader title="Labor list" back={{ href: '/bikes/settings/', label: 'Bike shop settings' }} />
+  <PageHeader title="Labor list" trail={[{ href: '/bikes/', label: 'Bike shop' }, { href: '/bikes/settings/', label: 'Bike shop settings' }]} />
   <form id="task-form">
     <h2 id="task-form-title">Add a task</h2>
     <label>Task <input name="name" maxlength="80" required placeholder="Replace brake pads: Rear" /></label>

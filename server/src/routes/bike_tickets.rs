@@ -49,7 +49,7 @@ pub async fn update(State(state): State<AppState>, _user: AuthUser, Path(id): Pa
 
 // DELETE /api/bike-tickets/{id}  (unfinished tickets only)
 pub async fn delete(State(state): State<AppState>, _user: AuthUser, Path(id): Path<i32>) -> Result<StatusCode, AppError> {
-    match queries::delete_unfinished(&state.pool, id).await? {
+    match crate::bikes::ticket_delete::delete_unfinished(&state.pool, id).await? {
         0 => Err(AppError::NotFound("Ticket not found, or already done")),
         _ => Ok(StatusCode::NO_CONTENT),
     }

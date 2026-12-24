@@ -18,6 +18,7 @@
     "opener:default",
     "background-location:default",
     "notification:default",
-    "notification:allow-create-channel"
+    "notification:allow-create-channel",
+    "barcode-scanner:default"
   ]
 }

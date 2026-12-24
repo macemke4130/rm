@@ -7,10 +7,11 @@ import TileGrid from '../../components/TileGrid.astro';
 const sections = [
   { href: '/bikes/statuses/', label: 'Statuses', icon: '🏷️' },
   { href: '/bikes/labor/', label: 'Labor list', icon: '📋' },
+  { href: '/bikes/part-types/', label: 'Part types', icon: '🔩' },
 ];
 ---
 
 <Layout title="Bike shop settings">
-  <PageHeader title="Bike shop settings" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <PageHeader title="Bike shop settings" trail={[{ href: '/bikes/', label: 'Bike shop' }]} />
   <TileGrid tiles={sections} />
 </Layout>

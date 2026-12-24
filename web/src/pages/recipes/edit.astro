@@ -7,7 +7,7 @@ import RichText from '../../components/bikes/RichText.astro';
 ---
 
 <Layout title="New recipe">
-  <PageHeader title="New recipe" back={{ href: '/recipes/', label: 'Recipes' }} />
+  <PageHeader title="New recipe" trail={[{ href: '/recipes/', label: 'Recipes' }]} />
   <form id="recipe-form">
     <label>Title <input name="title" required maxlength="120" /></label>
     <label>Source <input name="source" type="url" maxlength="500" placeholder="https://…" /></label>

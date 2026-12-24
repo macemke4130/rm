@@ -9,7 +9,7 @@ import '../../lib/recipes/recipe.css';
 ---
 
 <Layout title="Recipe" noZoom>
-  <PageHeader title="Recipe" back={{ href: '/recipes/', label: 'Recipes' }}>
+  <PageHeader title="Recipe" trail={[{ href: '/recipes/', label: 'Recipes' }]}>
     <div slot="actions" class="text-size" role="group" aria-label="Text size">
       <button type="button" id="text-smaller" aria-label="Smaller text">A−</button>
       <button type="button" id="text-bigger" aria-label="Bigger text">A+</button>

@@ -8,6 +8,7 @@ mod db;
 mod error;
 mod events;
 mod locations;
+mod parts;
 mod recipes;
 mod rich_text;
 #[cfg(test)]
@@ -25,6 +26,11 @@ use state::AppState;
 async fn main() {
     // Reads .env into environment variables (does nothing on Heroku, which sets them itself).
     dotenvy::dotenv().ok();
+    // HTTPS for outgoing requests (the UPC lookup) uses the same crypto library as the
+    // rest of the server (ring), chosen once here. rustls marks ring "deprecated" to nudge
+    // people towards aws-lc, a C library that's slower to build; ring is fine for this.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
 
     let config = config::Config::from_env();
     let pool = db::connect(&config.database_url);

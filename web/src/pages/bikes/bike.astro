@@ -1,16 +1,21 @@
 ---
-// One bike: its details and its work history (/bikes/bike/?id=3).
+// One bike: its details, distance, parts and work history (/bikes/bike/?id=3).
 import Layout from '../../layouts/Layout.astro';
 import PageHeader from '../../components/PageHeader.astro';
+import BikeParts from '../../components/bikes/BikeParts.astro';
+import BikeForm from '../../components/bikes/BikeForm.astro';
 ---
 
 <Layout title="Bike">
-  <PageHeader title="Bike" back={{ href: '/bikes/list/', label: 'Bikes' }} />
+  <PageHeader title="Bike" trail={[{ href: '/bikes/', label: 'Bike shop' }, { href: '/bikes/list/', label: 'Bikes' }]} />
   <section id="bike-info">
-    <h2 id="bike-name"></h2>
     <p id="bike-details" class="muted"></p>
-    <a id="bike-request" href="/bikes/request/">＋ New work request for this bike</a>
+    <div class="bike-actions">
+      <a id="bike-request" href="/bikes/request/">＋ New work request</a>
+      <button type="button" id="bike-edit" class="quiet" hidden>Edit</button>
+    </div>
   </section>
+  <BikeForm editOnly />
 
   <details id="distance">
     <summary><span id="distance-total">Distance</span></summary>
@@ -25,6 +30,7 @@ import PageHeader from '../../components/PageHeader.astro';
     <h3>Recent rides</h3>
     <ul id="rides"></ul>
   </details>
+  <BikeParts />
   <h2>Work history</h2>
   <p id="history-status" class="muted" role="status">Loading…</p>
   <div id="history"></div>
@@ -36,7 +42,9 @@ import PageHeader from '../../components/PageHeader.astro';
   #bike-details { margin: 0 0 0.6rem; }
   #bike-details:empty { display: none; }
   #bike-request { font-weight: 600; text-decoration: none; }
-  #bike-request[hidden] { display: none; }
+  #bike-request[hidden], #bike-edit[hidden] { display: none; }
+  .bike-actions { display: flex; gap: 1rem; align-items: center; }
+  #bike-edit { padding: 0.2rem 0; font-weight: 600; }
   #history-status:empty { display: none; }
   #distance { margin-bottom: 1.25rem; padding: 0.7rem 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
   #distance summary { cursor: pointer; font-weight: 700; }
@@ -64,11 +72,15 @@ import PageHeader from '../../components/PageHeader.astro';
       const bike = (await loadBikes()).find((bike) => bike.id === id);
       if (!bike) return void (status.textContent = 'Bike not found.');
       document.title = bikeLabel(bike);
-      document.querySelector('#bike-name')!.textContent = bikeLabel(bike) + (bike.retired ? ' (retired)' : '');
+      // The page title is the bike (the last breadcrumb follows it).
+      document.querySelector('h1')!.textContent = bikeLabel(bike) + (bike.retired ? ' (retired)' : '');
       document.querySelector('#bike-details')!.textContent = bikeDetails(bike);
       const request = document.querySelector<HTMLAnchorElement>('#bike-request')!;
       request.href = `/bikes/request/?bike=${bike.id}`;
       request.hidden = bike.retired;
+      const edit = document.querySelector<HTMLButtonElement>('#bike-edit')!;
+      edit.hidden = false;
+      edit.onclick = () => document.dispatchEvent(new CustomEvent('edit-bike', { detail: bike }));
 
       showDistance(bike).catch(() => {});
       const tickets = await api<Ticket[]>(`/api/bikes/${id}/tickets`);
@@ -126,4 +138,6 @@ import PageHeader from '../../components/PageHeader.astro';
   });
 
   load();
+  // Saving the Edit form.
+  document.addEventListener('bikes-changed', () => load());
 </script>

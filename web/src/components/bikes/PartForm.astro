@@ -1,0 +1,67 @@
+---
+// The inventory form (lib/bikes/part-form.ts fills it, saves it and deletes). Two parts:
+// the item (the product: name, brand, model, type, UPC) and a stock row (condition, owner,
+// quantity, price each, location, notes). Depending on the job it shows one or both:
+// a new item with its first stock, an item's details, more stock, or one stock row.
+// Hidden until the page opens it.
+---
+
+<form id="part-form" hidden>
+  <h2 id="part-heading" class="wide"></h2>
+  <fieldset id="item-fields" class="grid">
+    <label class="wide">Name <input name="name" required maxlength="120" placeholder="Ultegra chain, 11-speed" /></label>
+    <label>Brand <input name="brand" maxlength="60" placeholder="Shimano" /></label>
+    <label>Model / Part Number <input name="part_number" maxlength="60" placeholder="CN-HG701" /></label>
+    <label>Type
+      <select name="type_id"><option value="">None</option></select>
+    </label>
+    <label>UPC <input name="upc" inputmode="numeric" maxlength="14" /></label>
+    <p class="muted hint wide">The type decides what a part replaces when it goes on a bike (a new chain replaces the old chain).</p>
+  </fieldset>
+  <fieldset id="stock-fields" class="grid">
+    <label>Condition
+      <select name="condition">
+        <option value="new">New</option>
+        <option value="good">Good</option>
+        <option value="fair">Fair</option>
+        <option value="for_parts">For parts</option>
+        <option value="unspecified" selected>Unspecified</option>
+      </select>
+    </label>
+    <label>Owner
+      <select name="owner">
+        <option>Communal</option>
+        <option>Mace</option>
+        <option>Risa</option>
+      </select>
+    </label>
+    <label>Quantity <input name="quantity" type="number" min="0" max="999" value="1" required /></label>
+    <label>Price each ($) <input name="price" inputmode="decimal" placeholder="34.99" /></label>
+    <label class="wide">Location <input name="location" maxlength="60" list="part-locations" placeholder="Bin 3" /></label>
+    <datalist id="part-locations"></datalist>
+    <label class="wide">Notes <textarea name="notes" maxlength="500" rows="2"></textarea></label>
+    <p id="merge-hint" class="muted hint wide">Stock with the same condition, owner, price and location is added to that row.</p>
+  </fieldset>
+  <p id="part-error" class="error wide" role="alert"></p>
+  <button type="submit" id="part-submit">Add to inventory</button>
+  <button type="button" id="part-cancel" class="quiet">Cancel</button>
+  <button type="button" id="part-delete" class="quiet wide" hidden>Delete</button>
+</form>
+
+<style>
+  form, .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  form { padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; margin-bottom: 1rem; }
+  fieldset { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; min-width: 0; }
+  form[hidden], fieldset[hidden], #part-error:empty, #part-heading:empty, button[hidden], p[hidden] { display: none; }
+  #item-fields:not([hidden]) + #stock-fields:not([hidden]) { border-top: 1px solid var(--line); padding-top: 0.6rem; }
+  h2 { font-size: 1rem; margin: 0; }
+  label { display: grid; gap: 0.3rem; font-size: 0.9rem; align-content: start; }
+  .wide { grid-column: 1 / -1; }
+  .hint { margin: 0; font-size: 0.8rem; }
+  #part-error { margin: 0; }
+  #part-delete { color: var(--danger); margin-top: 0.75rem; }
+</style>
+
+<script>
+  import '../../lib/bikes/part-form';
+</script>

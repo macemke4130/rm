@@ -2,6 +2,11 @@
 .ticket { display: grid; gap: 0.45rem; padding: 0.9rem; margin-bottom: 0.75rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.8rem; }
 .ticket header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
 .ticket .bike { font-weight: 700; text-decoration: none; }
+/* Queue cards: the bike name's link (to the ticket) covers the whole card. */
+.ticket.brief { position: relative; }
+.ticket.brief .bike { color: var(--text); }
+.ticket.brief .bike::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.ticket.brief:hover { border-color: var(--accent); }
 .ticket .pill { font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 1rem; background: var(--line); white-space: nowrap; }
 .ticket.status-in_progress .pill { background: var(--accent); color: var(--accent-text); }
 .ticket.status-done { opacity: 0.85; }
@@ -35,3 +40,22 @@ button.secondary { background: transparent; color: var(--accent); border: 1px so
 .rich { overflow-wrap: anywhere; line-height: 1.4; }
 .rich p, .rich div { margin: 0; }
 .rich ul, .rich ol { margin: 0.2rem 0; padding-left: 1.3rem; }
+
+/* Parts on tickets and bikes (ticket-parts.ts, part-ui.ts). */
+.part-line { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.ticket .ticket-parts .note { padding-left: 0; }
+.part-adder, .part-picker, .fates { display: grid; gap: 0.5rem; }
+.part-adder > button { justify-self: start; padding: 0.45rem 0.9rem; }
+.part-choices { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; max-height: 18rem; overflow-y: auto; }
+.part-choices button { width: 100%; text-align: left; padding: 0.5rem 0.4rem; color: var(--text); border-bottom: 1px solid var(--line); border-radius: 0; }
+.fate { display: grid; gap: 0.3rem; flex-basis: 100%; }
+.fates { flex-basis: 100%; }
+.which-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.which-end > span { flex-basis: 100%; }
+.which-end button { padding: 0.45rem 0.9rem; }
+/* The part picker's "which stock?" step (part-ui.ts rowChooser). */
+.row-chooser { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.row-chooser > span, .row-chooser .choice { flex-basis: 100%; }
+.row-chooser .choice { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; }
+.row-chooser .choice input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+.row-chooser button { padding: 0.45rem 0.9rem; }

@@ -1,0 +1,41 @@
+---
+// A bike's Parts section (on its page): what's on it now with the miles each part has done,
+// "＋ Add part" straight from the inventory, Remove, and past parts. lib/bikes/bike-parts.ts
+// does the work. Parts installed by repair tickets show up here too.
+---
+
+<section id="bike-parts">
+  <h2>Parts</h2>
+  <p id="parts-status" class="muted" role="status"></p>
+  <ul id="current-parts" class="part-rows"></ul>
+  <div id="part-install"></div>
+  <button type="button" id="add-bike-part" class="secondary">＋ Add part</button>
+  <details id="past-parts" hidden>
+    <summary>Past parts</summary>
+    <ul id="past-list" class="part-rows"></ul>
+  </details>
+</section>
+
+<style>
+  #bike-parts { display: grid; gap: 0.6rem; margin-bottom: 1.25rem; }
+  h2 { font-size: 1.1rem; margin: 0; }
+  #parts-status:empty, #past-parts[hidden] { display: none; }
+  #parts-status { margin: 0; font-size: 0.9rem; }
+  #add-bike-part { justify-self: start; padding: 0.45rem 0.9rem; }
+  #part-install:empty { display: none; }
+  #part-install { display: grid; gap: 0.5rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+  .part-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+  .part-rows :global(li) { display: grid; gap: 0.15rem; padding: 0.55rem 0.7rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.6rem; }
+  .part-rows :global(.top) { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  .part-rows :global(.kind) { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .part-rows :global(.small) { font-size: 0.82rem; }
+  .part-rows :global(.remove-box) { display: flex; gap: 0.4rem; align-items: center; margin-top: 0.3rem; }
+  .part-rows :global(.remove-box select) { padding: 0.4rem; font-size: 0.85rem; }
+  .part-rows :global(.remove-box button) { padding: 0.4rem 0.7rem; }
+  #past-list :global(li) { opacity: 0.8; }
+</style>
+
+<script>
+  import '../../lib/bikes/bike-parts';
+</script>

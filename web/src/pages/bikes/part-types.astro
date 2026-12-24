@@ -1,0 +1,89 @@
+---
+// Part types (Chain, Tire: Front...): a part's type decides what it replaces when it goes
+// on a bike. Add, rename (renames it everywhere, history included), delete unused ones.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+---
+
+<Layout title="Part types">
+  <PageHeader title="Part types" trail={[{ href: '/bikes/', label: 'Bike shop' }, { href: '/bikes/settings/', label: 'Bike shop settings' }]} />
+  <form id="type-form">
+    <label>Type <input name="name" maxlength="60" required placeholder="Fork" /></label>
+    <label class="check"><input type="checkbox" name="positioned" /> Front or rear</label>
+    <button type="submit" id="type-submit">Add</button>
+    <button type="button" id="type-cancel" class="quiet" hidden>Cancel</button>
+  </form>
+  <p class="muted hint">A new part replaces the bike's current part of the same type. Tick “Front or rear” for types a bike has at both ends (tires, brakes…): installing one then asks which end, and it only replaces the part at that end.</p>
+  <p id="type-error" class="error" role="alert"></p>
+  <ul id="types"></ul>
+</Layout>
+
+<style>
+  form { display: flex; align-items: end; gap: 0.5rem; }
+  label { flex: 1; display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  label.check { flex: none; display: flex; align-items: center; gap: 0.4rem; padding-bottom: 0.7rem; white-space: nowrap; }
+  label.check input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+  .hint { font-size: 0.8rem; margin: 0.5rem 0; }
+  #type-error:empty, button[hidden] { display: none; }
+  #types { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+  #types :global(li) { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+  #types :global(small) { display: block; font-size: 0.8rem; }
+  #types :global(button) { padding: 0.4rem 0.5rem; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { loadPartTypes, type PartType } from '../../lib/bikes/parts';
+
+  const form = document.querySelector<HTMLFormElement>('#type-form')!;
+  const input = form.elements.namedItem('name') as HTMLInputElement;
+  const positioned = form.elements.namedItem('positioned') as HTMLInputElement;
+  const error = document.querySelector<HTMLParagraphElement>('#type-error')!;
+  let editing: PartType | null = null;
+
+  function setEditing(type: PartType | null) {
+    editing = type;
+    input.value = type?.name ?? '';
+    positioned.checked = type?.positioned ?? false;
+    document.querySelector('#type-submit')!.textContent = type ? 'Save' : 'Add';
+    document.querySelector<HTMLElement>('#type-cancel')!.hidden = !type;
+    error.textContent = '';
+    if (type) input.focus();
+  }
+
+  const button = (text: string, onClick: () => void) => {
+    const element = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: text });
+    element.addEventListener('click', onClick);
+    return element;
+  };
+
+  function show(types: PartType[]) {
+    document.querySelector('#types')!.replaceChildren(...types.map((type) => {
+      const row = document.createElement('li');
+      const name = document.createElement('span');
+      name.append(type.name, Object.assign(document.createElement('small'), { className: 'muted', textContent: `${type.positioned ? 'Front or rear · ' : ''}${type.used} item${type.used === 1 ? '' : 's'}` }));
+      const buttons = document.createElement('span');
+      buttons.append(button('Edit', () => setEditing(type)));
+      if (!type.used) buttons.append(button('Delete', () => confirm(`Delete “${type.name}”?`) && change(() => api(`/api/part-types/${type.id}`, { method: 'DELETE' }))));
+      row.append(name, buttons);
+      return row;
+    }));
+  }
+
+  async function change(call: () => Promise<PartType[]>) {
+    try {
+      show(await call());
+      setEditing(null);
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const body = { name: input.value, positioned: positioned.checked };
+    change(() => api(editing ? `/api/part-types/${editing.id}` : '/api/part-types', { method: editing ? 'PUT' : 'POST', body }));
+  });
+  document.querySelector('#type-cancel')!.addEventListener('click', () => setEditing(null));
+  loadPartTypes().then(show).catch((e) => (error.textContent = (e as Error).message));
+</script>

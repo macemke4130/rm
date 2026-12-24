@@ -1,5 +1,5 @@
-// Draws one repair ticket as a card. In lists (the repair queue, a bike's history) it's a
-// summary with a "View" link; on the ticket's own
+// Draws one repair ticket as a card. In the repair queue it's a brief summary and the whole
+// card opens the ticket; in a bike's history it has a "View" link; on the ticket's own
 // page (pages/bikes/ticket.astro) it also has a Status menu (where a new status can be
 // added, and choosing Done asks who did the work) plus Edit and Delete.
 // Text is set with textContent; only the notes use innerHTML, because they're formatted
@@ -8,6 +8,9 @@ import { api } from '../api';
 import { getName } from '../auth';
 import { openExternal } from '../tauri';
 import { bikeLabel, neededText, shortDate, STATUS_LABELS, type Bike, type BikeStatus, type Ticket } from './types';
+import { fateRows, replacedBy } from './part-ui';
+import type { BikePart, Fate } from './parts';
+import { partsSection } from './ticket-parts';
 import './ticket-card.css';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -27,6 +30,8 @@ function button(text: string, onClick: () => void, className = '') {
 /** On the ticket's own page: show the buttons, with every status for the menu. */
 export interface FullCard {
   statuses: BikeStatus[];
+  /** The bike's parts, to ask about the ones this ticket's parts will replace when it's done. */
+  bikeParts: BikePart[];
   deleted: () => void;
   /** The page's editable notes box, shown in place of the notes while the ticket isn't done. */
   notesEditor?: HTMLElement;
@@ -36,10 +41,10 @@ export interface FullCard {
 
 /** `changed` is called after any change, so the page can reload; `fail` shows an error.
  *  `view`: FullCard on the ticket's page; 'brief' in the repair queue (no notes, labor or
- *  parts, just a count of the labor); left out on a bike's history (everything but buttons). */
+ *  parts, just a count of the labor; the whole card opens the ticket); left out on a bike's history (everything but buttons). */
 export function ticketCard(ticket: Ticket, bike: Bike | undefined, changed: () => void, fail: (message: string) => void, view?: FullCard | 'brief') {
   const full = typeof view === 'object' ? view : undefined;
-  const card = el('article', `ticket status-${ticket.status}`);
+  const card = el('article', `ticket status-${ticket.status}${view === 'brief' ? ' brief' : ''}`);
   card.id = `ticket-${ticket.id}`; // so a link can jump to it
   // Runs an API call with the card's buttons disabled, then lets the page reload.
   const run = async (call: () => Promise<unknown>, after = changed) => {
@@ -55,7 +60,10 @@ export function ticketCard(ticket: Ticket, bike: Bike | undefined, changed: () =
 
   const header = el('header');
   const title = el('a', 'bike', bike ? bikeLabel(bike) : 'Unknown bike');
-  if (bike) title.href = `/bikes/bike/?id=${bike.id}`;
+  // In the queue the bike name opens the ticket, and is stretched over the whole card
+  // (ticket-card.css); elsewhere it opens the bike.
+  if (view === 'brief') title.href = `/bikes/ticket/?id=${ticket.id}`;
+  else if (bike) title.href = `/bikes/bike/?id=${bike.id}`;
   // In lists the status is a pill; on the ticket's page the Status menu under the bike name shows it.
   const fullParts = full ? actions(ticket, run, full) : null;
   if (fullParts) {
@@ -91,11 +99,11 @@ export function ticketCard(ticket: Ticket, bike: Bike | undefined, changed: () =
   if (view !== 'brief') {
     card.append(laborList(ticket, run));
     if (full?.laborAdder && ticket.status !== 'done') card.append(full.laborAdder); // moved, not copied
-    card.append(el('h3', '', 'Parts'), el('p', 'muted small', 'Parts will come from the shop inventory (not built yet).'));
+    card.append(partsSection(ticket, run, Boolean(full)));
   }
   if (fullParts) {
     card.append(fullParts.footer);
-  } else {
+  } else if (view !== 'brief') {
     const footer = el('footer');
     const open = el('a', 'open', 'View');
     open.href = `/bikes/ticket/?id=${ticket.id}`;
@@ -138,8 +146,8 @@ const NEW_STATUS = 'new';
 
 function actions(ticket: Ticket, run: Run, full: FullCard) {
   const footer = el('footer');
-  const setStatus = (status_id: number, done_by?: string, notify = true) =>
-    run(() => api(`/api/bike-tickets/${ticket.id}/status`, { method: 'POST', body: { status_id, done_by, notify } }));
+  const setStatus = (status_id: number, done_by?: string, notify = true, replaced: Fate[] = []) =>
+    run(() => api(`/api/bike-tickets/${ticket.id}/status`, { method: 'POST', body: { status_id, done_by, notify, replaced } }));
 
   // The Status menu. Done asks who did the work first (like finishing a chore).
   const menuLabel = el('label', 'status-menu');
@@ -150,7 +158,14 @@ function actions(ticket: Ticket, run: Run, full: FullCard) {
   menu.value = current();
   menuLabel.append(el('span', 'muted small', 'Status'), menu);
 
-  const doneBy = doneByPanel(() => (menu.value = current()), (by, notify) => setStatus(Number(menu.value), by, notify));
+  // Parts waiting to be installed replace the bike's current parts of the same type: ask about those.
+  const waiting = ticket.parts.filter((part) => !part.installed_at);
+  const fates = fateRows(replacedBy(full.bikeParts, waiting));
+  const doneBy = doneByPanel(() => (menu.value = current()), (by, notify) => {
+    const replaced = fates.fates();
+    if (!replaced) return void alert('Choose what happens to the parts that come off.');
+    setStatus(Number(menu.value), by, notify, replaced);
+  }, fates.box);
   menu.addEventListener('change', async () => {
     if (menu.value === NEW_STATUS) return addStatus(menu, current, (id) => setStatus(id));
     const chosen = full.statuses.find((status) => String(status.id) === menu.value);
@@ -177,7 +192,7 @@ function actions(ticket: Ticket, run: Run, full: FullCard) {
 }
 
 /** "Done by: Me / <other>", with the notification checkbox. */
-function doneByPanel(cancel: () => void, finish: (by: string, notify: boolean) => void) {
+function doneByPanel(cancel: () => void, finish: (by: string, notify: boolean) => void, fates: HTMLElement) {
   const me = getName() ?? '';
   const other = me === 'Mace' ? 'Risa' : 'Mace';
   const panel = el('span', 'buttons done-by');
@@ -189,6 +204,7 @@ function doneByPanel(cancel: () => void, finish: (by: string, notify: boolean) =
   notifyLabel.append(notify, ' Send notification of finished bike');
   panel.append(el('span', 'muted small', 'Done by'), button('Me', () => finish(me, notify.checked)), button(other, () => finish(other, notify.checked)));
   panel.append(button('Cancel', () => ((panel.hidden = true), cancel()), 'quiet'), notifyLabel);
+  if (fates.childElementCount) panel.prepend(fates); // "Chain: KMC X11 comes off. It goes…"
   return panel;
 }
 

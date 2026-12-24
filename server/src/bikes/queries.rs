@@ -43,6 +43,7 @@ fn bind_fields<'q>(query: Query<'q>, bike: &'q BikeInput) -> Query<'q> {
 
 /// Deletes a bike that has no tickets (one added by mistake). Returns rows deleted.
 pub async fn delete_unused(pool: &MySqlPool, id: i32) -> sqlx::Result<u64> {
-    let sql = "DELETE FROM bikes WHERE id = ? AND NOT EXISTS (SELECT 1 FROM bike_tickets WHERE bike_id = ?)";
-    Ok(sqlx::query(sql).bind(id).bind(id).execute(pool).await?.rows_affected())
+    let sql = "DELETE FROM bikes WHERE id = ? AND NOT EXISTS (SELECT 1 FROM bike_tickets WHERE bike_id = ?)
+        AND NOT EXISTS (SELECT 1 FROM bike_parts WHERE bike_id = ?)";
+    Ok(sqlx::query(sql).bind(id).bind(id).bind(id).execute(pool).await?.rows_affected())
 }

@@ -19,6 +19,8 @@ pub struct Ticket {
     pub done_at: Option<DateTime<Utc>>,
     #[sqlx(skip)] // filled in separately, from bike_ticket_labor
     pub labor: Vec<Labor>,
+    #[sqlx(skip)] // filled in separately, from ticket_parts (parts/on_ticket.rs)
+    pub parts: Vec<crate::parts::reserve::TicketPart>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]

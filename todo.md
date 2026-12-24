@@ -10,3 +10,5 @@
     - X is at work
     - X is at home
     - Label this location button.
+- Bike shop
+  - Dollars per mile reading for parts.

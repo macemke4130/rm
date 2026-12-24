@@ -1,0 +1,140 @@
+---
+// The parts inventory, one card per item: search and filter by type, condition and owner
+// (an item shows if any of its stock matches, and counts only that stock). Each card shows
+// how many are in stock by condition, which bikes it's on ("1 on Risa's Surly") and how many
+// are reserved ("On repair ticket"); tap a card for its page (inventory/item.astro).
+// Used-up items (none in stock, reserved or on a bike now) are kept as history and hidden
+// unless asked for.
+import Layout from '../../../layouts/Layout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+---
+
+<Layout title="Inventory">
+  <PageHeader title="Inventory" trail={[{ href: '/bikes/', label: 'Bike shop' }]}>
+    <a slot="actions" href="/bikes/add-item/" class="add">＋ Add item</a>
+  </PageHeader>
+  <input type="search" id="search" placeholder="Search name, brand, part number, UPC" aria-label="Search the inventory" />
+  <div class="filters">
+    <select id="filter-type" aria-label="Type"><option value="">All types</option></select>
+    <select id="filter-condition" aria-label="Condition">
+      <option value="">Any condition</option>
+      <option value="new">New</option>
+      <option value="good">Good</option>
+      <option value="fair">Fair</option>
+      <option value="for_parts">For parts</option>
+      <option value="unspecified">Unspecified</option>
+    </select>
+    <select id="filter-owner" aria-label="Owner">
+      <option value="">Anyone's</option>
+      <option>Communal</option>
+      <option>Mace</option>
+      <option>Risa</option>
+    </select>
+  </div>
+  <label class="check"><input type="checkbox" id="show-used" /> Show used-up items</label>
+  <p id="status" class="muted" role="status">Loading…</p>
+  <ul id="parts"></ul>
+</Layout>
+
+<style>
+  .add { font-weight: 600; text-decoration: none; white-space: nowrap; padding-top: 0.35rem; }
+  #search { margin-bottom: 0.5rem; }
+  .filters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-bottom: 0.5rem; }
+  .filters select { padding: 0.5rem; font-size: 0.85rem; }
+  .check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; margin-bottom: 0.75rem; }
+  .check input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+  #status:empty { display: none; }
+  #parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  #parts :global(li) { padding: 0.75rem 0.85rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; display: grid; gap: 0.2rem; position: relative; }
+  /* The whole card opens the item: the name's link is stretched over it, and the bike and
+     ticket links sit above that so they still go to their own pages. */
+  #parts :global(.name::after) { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+  #parts :global(li:hover) { border-color: var(--accent); }
+  #parts :global(.reserved), #parts :global(.placed) { position: relative; z-index: 1; justify-self: start; }
+  #parts :global(.top) { display: flex; justify-content: space-between; gap: 0.5rem; }
+  #parts :global(.name) { font-weight: 700; color: var(--text); text-decoration: none; }
+  #parts :global(.qty) { font-weight: 700; white-space: nowrap; }
+  #parts :global(.qty.none) { color: var(--muted); }
+  #parts :global(.small) { font-size: 0.85rem; }
+  #parts :global(.reserved), #parts :global(.placed) { font-size: 0.85rem; font-weight: 600; }
+  #parts :global(.placed) { color: var(--text); }
+</style>
+
+<script>
+  import { CONDITION_LABELS, groupByItem, itemHref, loadPartTypes, loadParts, partLabel, type Part } from '../../../lib/bikes/parts';
+
+  const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const status = $<HTMLParagraphElement>('#status');
+  const list = $<HTMLUListElement>('#parts');
+  const filters = ['#search', '#filter-type', '#filter-condition', '#filter-owner', '#show-used'];
+  let items: Part[][] = [];
+
+  const searchText = (part: Part) => [partLabel(part), part.part_number, part.type_name, part.upc].join(' ').toLowerCase();
+
+  const sum = (rows: Part[], count: (row: Part) => number) => rows.reduce((total, row) => total + count(row), 0);
+
+  /** "2 New · 1 Good": stock by condition. */
+  function byCondition(rows: Part[]) {
+    const counts = new Map<string, number>();
+    for (const row of rows.filter((row) => row.quantity > 0)) counts.set(CONDITION_LABELS[row.condition], (counts.get(CONDITION_LABELS[row.condition]) ?? 0) + row.quantity);
+    return [...counts].map(([condition, count]) => `${count} ${condition}`).join(' · ');
+  }
+
+  function card(rows: Part[]) {
+    const first = rows[0];
+    const item = document.createElement('li');
+    const top = Object.assign(document.createElement('div'), { className: 'top' });
+    const stock = sum(rows, (row) => row.quantity);
+    const name = Object.assign(document.createElement('a'), { className: 'name', href: itemHref(first.item_id), textContent: partLabel(first) });
+    const qty = Object.assign(document.createElement('span'), { className: stock ? 'qty' : 'qty none', textContent: `${stock} in stock` });
+    top.append(name, qty);
+    const details = [first.type_name, first.part_number, byCondition(rows)];
+    item.append(top, Object.assign(document.createElement('span'), { className: 'muted small', textContent: details.filter(Boolean).join(' · ') }));
+    // "1 on Risa's Surly": installed copies, one line per bike, linking to its page.
+    const bikes = new Map<number, { bike: string; count: number }>();
+    for (const placed of rows.flatMap((row) => row.on_bikes)) {
+      const seen = bikes.get(placed.bike_id);
+      bikes.set(placed.bike_id, { bike: placed.bike, count: (seen?.count ?? 0) + placed.count });
+    }
+    for (const [bikeId, placed] of bikes) {
+      const link = Object.assign(document.createElement('a'), { className: 'placed', textContent: `${placed.count} on ${placed.bike}` });
+      link.href = `/bikes/bike/?id=${bikeId}`;
+      item.append(link);
+    }
+    const reserved = sum(rows, (row) => row.reserved);
+    if (reserved) {
+      const link = Object.assign(document.createElement('a'), { className: 'reserved', textContent: `${reserved} on repair ticket` });
+      link.href = `/bikes/ticket/?id=${rows.find((row) => row.reserved_ticket_id)!.reserved_ticket_id}`;
+      item.append(link);
+    }
+    return item;
+  }
+
+  function show() {
+    const words = $<HTMLInputElement>('#search').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const type = $<HTMLSelectElement>('#filter-type').value;
+    const condition = $<HTMLSelectElement>('#filter-condition').value;
+    const owner = $<HTMLSelectElement>('#filter-owner').value;
+    const showUsed = $<HTMLInputElement>('#show-used').checked;
+    const shown = items
+      .filter(([first]) => (!type || String(first.type_id) === type) && words.every((word) => searchText(first).includes(word)))
+      .map((rows) => rows.filter((row) => (!condition || row.condition === condition) && (!owner || row.owner === owner)))
+      .filter((rows) => rows.length && (showUsed || rows.some((row) => row.quantity > 0 || row.reserved > 0 || row.on_bikes.length > 0)));
+    list.replaceChildren(...shown.map(card));
+    status.textContent = items.length === 0 ? 'Nothing in the inventory yet. Tap ＋ Add item.' : shown.length === 0 ? 'No items match.' : '';
+  }
+
+  async function load() {
+    const [all, types] = await Promise.all([loadParts(), loadPartTypes()]);
+    items = groupByItem(all);
+    const select = $<HTMLSelectElement>('#filter-type');
+    const chosen = select.value;
+    select.replaceChildren(new Option('All types', ''), ...types.filter((type) => type.used).map((type) => new Option(type.name, String(type.id))));
+    select.value = chosen;
+    show();
+  }
+
+  filters.forEach((selector) => $(selector).addEventListener('input', show));
+  load().catch((e) => (status.textContent = (e as Error).message));
+  addEventListener('pageshow', (event) => event.persisted && load().catch(() => {}));
+</script>

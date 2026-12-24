@@ -7,7 +7,7 @@ import PageHeader from '../../components/PageHeader.astro';
 ---
 
 <Layout title="Statuses">
-  <PageHeader title="Statuses" back={{ href: '/bikes/settings/', label: 'Bike shop settings' }} />
+  <PageHeader title="Statuses" trail={[{ href: '/bikes/', label: 'Bike shop' }, { href: '/bikes/settings/', label: 'Bike shop settings' }]} />
   <form id="status-form">
     <h2 id="status-form-title">Add a status</h2>
     <label>Name <input name="name" maxlength="40" required placeholder="Waiting for parts" /></label>

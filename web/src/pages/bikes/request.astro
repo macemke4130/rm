@@ -17,7 +17,10 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
     <div class="field"><span>Notes</span><RichText id="ticket-notes" /></div>
 
     <section>
-      <h2>Labor</h2>
+      <div class="section-head">
+        <h2>Labor</h2>
+        <button type="button" id="expand-all" class="quiet">Expand all</button>
+      </div>
       <ul id="labor-list"></ul>
       <LaborPicker />
     </section>
@@ -38,11 +41,12 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
   .hint { margin: -0.5rem 0 0; font-size: 0.8rem; }
   section { display: grid; gap: 0.5rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
   h2 { font-size: 1rem; margin: 0; }
+  .section-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
   section p { margin: 0; font-size: 0.9rem; }
   #labor-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
   #labor-list:empty { display: none; }
-  #labor-list :global(li) { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-  #labor-list :global(.note) { font-size: 0.8rem; }
+  #labor-list :global(li) { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.25rem 0.5rem; padding-bottom: 0.45rem; border-bottom: 1px solid var(--line); }
+  #labor-list :global(.note) { grid-column: 1 / -1; padding: 0.45rem 0.65rem; font-size: 0.9rem; }
   #ticket-error:empty, #no-bikes[hidden], .check[hidden] { display: none; }
   label.check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.95rem; }
   label.check input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
@@ -63,26 +67,37 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
   // New tickets keep their labor here until saved. Edits save each change straight away.
   let newLabor: { name: string; note: string | null }[] = [];
 
-  function laborRow(name: string, note: string | null, done: boolean, remove: () => void) {
+  // One labor item: its name, Remove, and a note box underneath (e.g. "Rear").
+  // `saveNote` runs when the note changes: kept in the form for a new ticket, saved
+  // straight away for an existing one.
+  function laborRow(name: string, note: string | null, done: boolean, remove: () => void, saveNote: (note: string | null) => void) {
     const row = document.createElement('li');
-    const text = document.createElement('span');
-    text.textContent = (done ? '✓ ' : '') + name;
-    if (note) text.append(Object.assign(document.createElement('div'), { className: 'note muted', textContent: note }));
+    const text = Object.assign(document.createElement('span'), { textContent: (done ? '✓ ' : '') + name });
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Remove' });
     button.addEventListener('click', remove);
-    row.append(text, button);
+    const noteBox = Object.assign(document.createElement('input'), { className: 'note', placeholder: 'Note (optional)', maxLength: 255, value: note ?? '' });
+    noteBox.setAttribute('aria-label', `Note for ${name}`);
+    noteBox.addEventListener('change', () => saveNote(noteBox.value.trim() || null));
+    // Enter finishes the note rather than submitting the whole form.
+    noteBox.addEventListener('keydown', (event) => event.key === 'Enter' && (event.preventDefault(), noteBox.blur()));
+    row.append(text, button, noteBox);
     return row;
   }
 
   function showNewLabor() {
     laborList.replaceChildren(...newLabor.map((item, index) =>
-      laborRow(item.name, item.note, false, () => (newLabor.splice(index, 1), showNewLabor())),
+      laborRow(item.name, item.note, false, () => (newLabor.splice(index, 1), showNewLabor()), (note) => (item.note = note)),
     ));
   }
 
   function showTicketLabor(ticket: Ticket) {
     laborList.replaceChildren(...ticket.labor.map((item) =>
-      laborRow(item.name, item.note, Boolean(item.done_by), () => editLabor(() => api<Ticket>(`/api/bike-labor/${item.id}`, { method: 'DELETE' }))),
+      laborRow(
+        item.name, item.note, Boolean(item.done_by),
+        () => editLabor(() => api(`/api/bike-labor/${item.id}`, { method: 'DELETE' })),
+        // Saved without redrawing the list, so typing on into the next note isn't interrupted.
+        (note) => api(`/api/bike-labor/${item.id}/note`, { method: 'PUT', body: { note } }).catch((e) => (error.textContent = (e as Error).message)),
+      ),
     ));
   }
 
@@ -96,10 +111,25 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
     }
   }
 
+  // Opens every category in the labor picker; once all are open, the button closes them.
+  const expandAll = document.querySelector<HTMLButtonElement>('#expand-all')!;
+  const groups = () => Array.from(document.querySelectorAll<HTMLDetailsElement>('#labor-choices details'));
+  expandAll.addEventListener('click', () => {
+    const open = !groups().every((group) => group.open);
+    groups().forEach((group) => (group.open = open));
+  });
+  // Keep the label right however the sections were opened (one by one, or with the button).
+  document.querySelector('#labor-choices')!.addEventListener('toggle', () => {
+    expandAll.textContent = groups().length && groups().every((group) => group.open) ? 'Collapse all' : 'Expand all';
+  }, true);
+
+  // Several tasks at once. An existing ticket gets them one after another, in order.
   document.querySelector('#labor-picker')!.addEventListener('labor-picked', (event) => {
-    const item = (event as CustomEvent<{ name: string; note: string | null }>).detail;
-    if (!editId) return void (newLabor.push(item), showNewLabor());
-    editLabor(() => api(`/api/bike-tickets/${editId}/labor`, { method: 'POST', body: item }));
+    const { items } = (event as CustomEvent<{ items: { name: string; note: string | null }[] }>).detail;
+    if (!editId) return void (newLabor.push(...items), showNewLabor());
+    editLabor(async () => {
+      for (const item of items) await api(`/api/bike-tickets/${editId}/labor`, { method: 'POST', body: item });
+    });
   });
 
   async function setup() {

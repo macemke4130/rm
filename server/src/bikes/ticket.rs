@@ -1,5 +1,5 @@
 // A repair ticket and its labor line items, and what the page sends to create or edit one.
-use super::{optional, tasks};
+use super::{labor_note, tasks};
 use crate::rich_text::{self, Kind};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -38,7 +38,7 @@ pub struct NewLabor {
 impl NewLabor {
     pub fn clean(self) -> Result<NewLabor, &'static str> {
         let name = tasks::clean_name(self.name)?;
-        Ok(NewLabor { name, note: optional(self.note, 255, "A labor note is too long")? })
+        Ok(NewLabor { name, note: labor_note::clean(self.note)? })
     }
 }
 

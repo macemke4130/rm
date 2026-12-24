@@ -74,6 +74,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `POST /api/bike-tickets/{id}/status` | `{status: "open"\|"in_progress"\|"done", done_by?, notify?}`; done records who and when, reopening clears it |
 | `POST /api/bike-tickets/{id}/labor` | Add a labor item `{name, note?}` to an unfinished ticket |
 | `POST /api/bike-labor/{id}`, `DELETE /api/bike-labor/{id}` | Tick an item `{done: true/false}` (the first tick moves an open ticket to in progress); remove it |
+| `PUT /api/bike-labor/{id}/note` | `{note}` sets or clears an item's note (unfinished tickets only) |
 | `GET /api/recipes`, `POST /api/recipes` | All recipes `[{id, title}]`, A to Z; add `{title, source?, body?}` |
 | `GET`/`PUT`/`DELETE /api/recipes/{id}` | One recipe `{id, title, source, body, added_by}`; edit (same fields) or delete. No alerts |
 
@@ -109,6 +110,7 @@ Repair tickets for our bikes. Pages are in `web/src/pages/bikes/`, a grid like t
 
 - **Bikes** belong to Mace or Risa, and either person can request or do work on any bike. Retiring a bike (in its edit form) hides it but keeps its history; only a bike with no tickets can be deleted.
 - **A ticket** is a bike, formatted notes, an optional needed-by date, and **labor** line items. Statuses: open → in progress → done. Items are ticked off one at a time (recording who and when), and the first tick moves an open ticket to in progress. **Done** asks "Done by: Me / <other person>", like chores. A done ticket can be reopened, but not edited or deleted.
+- **Picking labor** (`components/bikes/LaborPicker.astro`): checkboxes in a fold-out section per category (each shows how many are ticked) plus a box for a new task, added in one go; each item then has its own note box in the form (saved straight away when editing a ticket).
 - **Labor list:** `bike_tasks` is a shared list of common tasks, by category. A new name typed on a ticket is added automatically (under "Other"); the Labor list page edits names and categories. Labor items point to their task, so **renaming a task renames it on every ticket**, past work included. Seeded with 17 common tasks.
 - **Parts:** each ticket shows a Parts section, which will come from a **shop inventory** built later. There is no parts table yet.
 - **Notes** use a small toolbar (`components/bikes/RichText.astro`: bold, italic, underline, lists, links; no images, because of the 5 MB database). The server keeps only those tags with **ammonia** (`rich_text.rs` with `Kind::Notes`, tested in `rich_text_tests.rs`), so nothing harmful reaches the other person's page.

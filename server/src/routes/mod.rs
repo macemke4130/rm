@@ -1,6 +1,7 @@
 // Maps URLs to handler functions. Each handler lives in its own file.
 mod bike_distance;
 mod bike_labor;
+mod bike_labor_note;
 mod bike_tasks;
 mod bike_ticket_actions;
 mod bike_tickets;
@@ -51,6 +52,7 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/bike-tickets/{id}/status", post(bike_ticket_actions::set_status))
         .route("/api/bike-tickets/{id}/labor", post(bike_labor::add))
         .route("/api/bike-labor/{id}", post(bike_labor::tick).delete(bike_labor::remove))
+        .route("/api/bike-labor/{id}/note", put(bike_labor_note::set))
         .route("/api/recipes", get(recipes::list).post(recipes::add))
         .route("/api/recipes/{id}", get(recipes::one).put(recipes::update).delete(recipes::delete))
         .route("/api/location", post(locations::report))

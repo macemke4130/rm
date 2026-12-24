@@ -5,6 +5,7 @@
 pub mod bike_input;
 pub mod distance;
 pub mod labor;
+pub mod labor_note;
 pub mod queries;
 pub mod status;
 pub mod task_edit;

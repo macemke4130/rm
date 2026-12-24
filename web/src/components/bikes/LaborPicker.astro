@@ -1,30 +1,45 @@
 ---
-// Picks a labor task from the shared list (grouped by category), or a new one typed in,
-// plus an optional note. Sends a "labor-picked" event with { name, note }; the page
-// decides what to do with it (add it to the form, or straight to an existing ticket).
+// Picks labor tasks from the shared list as checkboxes, one fold-out section per
+// category (each shows how many are ticked inside, so closed ones aren't forgotten), plus an
+// optional new task typed in. "Add" sends a "labor-picked" event with
+// { items: [{ name, note: null }] }; notes are added afterwards on each item in the
+// page's labor list. The page decides what to do with the items (keep them in the form,
+// or save them straight to an existing ticket).
 ---
 
 <div id="labor-picker">
-  <select id="labor-task" aria-label="Labor task"></select>
-  <input id="labor-new" placeholder="New task, e.g. Change tube: Rear" maxlength="80" hidden />
-  <input id="labor-note" placeholder="Note (optional)" maxlength="255" />
-  <button type="button" id="labor-add" class="secondary">Add labor</button>
+  <div id="labor-choices" role="group" aria-label="Labor tasks"><p class="muted">Loading tasks…</p></div>
+  <label class="new-task">Or a new task
+    <input id="labor-new" placeholder="e.g. Change tube: Rear" maxlength="80" />
+  </label>
+  <button type="button" id="labor-add" class="secondary" disabled>Add labor</button>
 </div>
 
 <style>
-  #labor-picker { display: grid; gap: 0.5rem; }
-  #labor-picker input[hidden] { display: none; }
+  #labor-picker { display: grid; gap: 0.6rem; }
+  #labor-choices { display: grid; border: 1px solid var(--line); border-radius: 0.6rem; overflow: hidden; }
+  #labor-choices :global(details + details) { border-top: 1px solid var(--line); }
+  #labor-choices :global(summary) { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.7rem 0.8rem; font-weight: 600; cursor: pointer; list-style: none; }
+  #labor-choices :global(summary::-webkit-details-marker) { display: none; }
+  #labor-choices :global(summary::after) { content: '▸'; color: var(--muted); transition: transform 0.15s; }
+  #labor-choices :global(details[open] summary::after) { transform: rotate(90deg); }
+  #labor-choices :global(.picked) { margin-left: auto; font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 1rem; background: var(--accent); color: var(--accent-text); }
+  #labor-choices :global(.picked:empty) { display: none; }
+  #labor-choices :global(.options) { display: grid; gap: 0.1rem; padding: 0 0.8rem 0.6rem; }
+  #labor-choices :global(label) { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; font-size: 0.95rem; }
+  #labor-choices :global(input) { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--accent); }
+  .new-task { display: grid; gap: 0.3rem; font-size: 0.9rem; }
 </style>
 
 <script>
   import { api } from '../../lib/api';
   import type { Task } from '../../lib/bikes/types';
 
-  const NEW = '__new';
   const picker = document.querySelector<HTMLDivElement>('#labor-picker')!;
-  const select = document.querySelector<HTMLSelectElement>('#labor-task')!;
+  const choices = document.querySelector<HTMLDivElement>('#labor-choices')!;
   const newName = document.querySelector<HTMLInputElement>('#labor-new')!;
-  const note = document.querySelector<HTMLInputElement>('#labor-note')!;
+  const add = document.querySelector<HTMLButtonElement>('#labor-add')!;
+  const boxes = () => Array.from(choices.querySelectorAll<HTMLInputElement>('input:checked'));
 
   async function loadTasks() {
     const tasks = await api<Task[]>('/api/bike-tasks');
@@ -33,32 +48,49 @@
       const category = task.category ?? 'Other';
       groups.set(category, [...(groups.get(category) ?? []), task]);
     }
-    const first = new Option('Choose a task…', '');
-    const options: HTMLElement[] = [first];
-    for (const [category, list] of groups) {
-      const group = document.createElement('optgroup');
-      group.label = category;
-      group.append(...list.map((task) => new Option(task.name, task.name)));
-      options.push(group);
-    }
-    options.push(new Option('＋ New task…', NEW));
-    select.replaceChildren(...options);
+    const open = new Set(Array.from(choices.querySelectorAll<HTMLDetailsElement>('details[open]'), (group) => group.dataset.category));
+    choices.replaceChildren(...Array.from(groups, ([category, list]) => {
+      const group = Object.assign(document.createElement('details'), { open: open.has(category) });
+      group.dataset.category = category;
+      const summary = document.createElement('summary');
+      summary.append(category, Object.assign(document.createElement('span'), { className: 'picked' }));
+      const options = Object.assign(document.createElement('div'), { className: 'options' });
+      options.append(...list.map((task) => {
+        const label = document.createElement('label');
+        label.append(Object.assign(document.createElement('input'), { type: 'checkbox', value: task.name }), task.name);
+        return label;
+      }));
+      group.append(summary, options);
+      return group;
+    }));
   }
 
-  select.addEventListener('change', () => {
-    newName.hidden = select.value !== NEW;
-    if (!newName.hidden) newName.focus();
-  });
+  // The button says how many will be added, and is off until something is chosen.
+  function update() {
+    choices.querySelectorAll('details').forEach((group) => {
+      const ticked = group.querySelectorAll('input:checked').length;
+      group.querySelector('.picked')!.textContent = ticked ? `${ticked} ticked` : '';
+    });
+    const count = boxes().length + (newName.value.trim() ? 1 : 0);
+    add.disabled = count === 0;
+    add.textContent = count > 1 ? `Add ${count} tasks` : 'Add labor';
+  }
+  choices.addEventListener('change', update);
+  newName.addEventListener('input', update);
+  // Enter adds the typed task rather than submitting the page's form.
+  newName.addEventListener('keydown', (event) => event.key === 'Enter' && (event.preventDefault(), add.click()));
 
-  document.querySelector('#labor-add')!.addEventListener('click', () => {
-    const name = (select.value === NEW ? newName.value : select.value).trim();
-    if (!name) return select.value === NEW ? newName.focus() : select.focus();
-    picker.dispatchEvent(new CustomEvent('labor-picked', { detail: { name, note: note.value.trim() || null } }));
-    select.value = '';
+  add.addEventListener('click', () => {
+    const names = boxes().map((box) => box.value);
+    if (newName.value.trim()) names.push(newName.value.trim());
+    if (names.length === 0) return;
+    const items = names.map((name) => ({ name, note: null }));
+    picker.dispatchEvent(new CustomEvent('labor-picked', { detail: { items } }));
+    boxes().forEach((box) => (box.checked = false));
     newName.value = '';
-    newName.hidden = true;
-    note.value = '';
+    update();
+    loadTasks().catch(() => {}); // a new task now belongs in the list
   });
 
-  loadTasks().catch(() => {});
+  loadTasks().catch(() => (choices.textContent = "Couldn't load the task list. Type a task instead."));
 </script>

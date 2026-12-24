@@ -4,7 +4,6 @@
 - Date ideas
 - Finances
   - Splitwise replacement
-- Recipes
 - Location
   - Labled Radiuses for gps locations.
     - 500 meters?

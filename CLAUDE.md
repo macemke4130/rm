@@ -127,6 +127,7 @@ A title, an optional source link and formatted instructions. Pages are in `web/s
 
 - **Editor:** `RichText.astro` with `headings` (H2, H3, and Text to go back to a paragraph; the recipe page's h1 is the title) and `richPaste`: pasting from a website keeps headings, paragraphs, lists, bold, italic and links, and drops the rest (`lib/rich-paste.ts`). Without `richPaste` (ticket notes) pasting is plain text. The server cleans it again with `rich_text::clean(.., Kind::Recipe)`, which also allows h2/h3 and up to 60,000 characters.
 - **Crossing off:** tapping any list item (ingredient or step) strikes it through and dims it (`lib/recipes/recipe.css`). This is deliberately **not saved**: refreshing the page clears it. Links in the recipe open outside the app.
+- **Text size:** A− / A+ next to the title (`lib/recipes/text-size.ts`, six steps, saved per device in `localStorage`). Zooming is off on that page (`Layout`'s `noZoom` prop), so the buttons are the way to make text bigger. `PageHeader` has an `actions` slot for controls in line with the title.
 - **Screen stays on** while a recipe is open (`lib/recipes/wake-lock.ts`, the browser's Screen Wake Lock, asked for again when you come back to the page). Where the WebView doesn't support it, the screen sleeps as usual.
 - **Add to shopping list** (`lib/recipes/shopping.ts`): a checkbox for each bulleted item (or every list item if there are no bullets), sent to `POST /api/shopping/bulk` with notes "For <recipe>", so the other person gets one alert ("Mace added Flour, Eggs and 3 more to the shopping list").
 

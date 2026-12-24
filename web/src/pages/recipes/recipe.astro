@@ -1,14 +1,20 @@
 ---
 // One recipe (/recipes/recipe/?id=3). Tapping a list item (an ingredient or a step)
 // crosses it off. That's only on this screen: refreshing the page clears it.
-// The screen stays on while the recipe is open.
+// The screen stays on while the recipe is open. Zooming is off: the A− / A+ buttons
+// change the text size instead (saved on this device), so the page never needs panning.
 import Layout from '../../layouts/Layout.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import '../../lib/recipes/recipe.css';
 ---
 
-<Layout title="Recipe">
-  <PageHeader title="Recipe" back={{ href: '/recipes/', label: 'Recipes' }} />
+<Layout title="Recipe" noZoom>
+  <PageHeader title="Recipe" back={{ href: '/recipes/', label: 'Recipes' }}>
+    <div slot="actions" class="text-size" role="group" aria-label="Text size">
+      <button type="button" id="text-smaller" aria-label="Smaller text">A−</button>
+      <button type="button" id="text-bigger" aria-label="Bigger text">A+</button>
+    </div>
+  </PageHeader>
   <p id="recipe-error" class="error" role="alert"></p>
   <article id="recipe" hidden>
     <p class="source" id="recipe-source" hidden>From <a href="#"></a></p>
@@ -37,6 +43,10 @@ import '../../lib/recipes/recipe.css';
   #shopping-choices { display: grid; gap: 0.45rem; margin-bottom: 0.8rem; }
   #shopping-choices :global(label) { display: flex; gap: 0.55rem; align-items: flex-start; font-size: 0.95rem; }
   #shopping-choices :global(input) { width: 1.2rem; height: 1.2rem; flex: none; margin-top: 0.1rem; accent-color: var(--accent); }
+  .text-size { display: flex; flex: none; border: 1px solid var(--line); border-radius: 0.6rem; overflow: hidden; margin-top: 0.15rem; }
+  .text-size button { padding: 0.45rem 0.75rem; border-radius: 0; background: var(--card); color: var(--text); font-weight: 700; }
+  .text-size button + button { border-left: 1px solid var(--line); font-size: 1.15rem; padding-block: 0.35rem; }
+  .text-size button:disabled { opacity: 0.35; cursor: default; }
   .quiet-link { display: inline-block; padding: 0.5rem 0; font-weight: 600; }
 </style>
 
@@ -46,6 +56,7 @@ import '../../lib/recipes/recipe.css';
   import type { Recipe } from '../../lib/recipes/types';
   import { keepScreenOn } from '../../lib/recipes/wake-lock';
   import { setupShopping } from '../../lib/recipes/shopping';
+  import { setupTextSize } from '../../lib/recipes/text-size';
 
   const id = Number(new URLSearchParams(location.search).get('id'));
   const error = document.querySelector<HTMLParagraphElement>('#recipe-error')!;
@@ -82,4 +93,5 @@ import '../../lib/recipes/recipe.css';
 
   load().catch((e) => (error.textContent = (e as Error).message));
   keepScreenOn();
+  setupTextSize(body);
 </script>

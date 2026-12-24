@@ -46,7 +46,7 @@ import BikeForm from '../../components/bikes/BikeForm.astro';
     const links = Object.assign(document.createElement('div'), { className: 'links' });
     const link = (label: string, href: string) => Object.assign(document.createElement('a'), { textContent: label, href });
     links.append(link('History', `/bikes/bike/?id=${bike.id}`));
-    if (!bike.retired) links.append(link('Request work', `/bikes/request/?bike=${bike.id}`));
+    if (!bike.retired) links.append(link('New work request', `/bikes/request/?bike=${bike.id}`));
     const edit = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Edit' });
     edit.addEventListener('click', () => document.dispatchEvent(new CustomEvent('edit-bike', { detail: bike })));
     links.append(edit);

@@ -1,5 +1,5 @@
 ---
-// Request work: a new ticket, or editing one (/bikes/request/?id=12).
+// New work request: a new ticket, or editing one (/bikes/request/?id=12).
 // /bikes/request/?bike=3 starts with that bike chosen.
 import Layout from '../../layouts/Layout.astro';
 import PageHeader from '../../components/PageHeader.astro';
@@ -7,8 +7,8 @@ import RichText from '../../components/bikes/RichText.astro';
 import LaborPicker from '../../components/bikes/LaborPicker.astro';
 ---
 
-<Layout title="Request work">
-  <PageHeader title="Request work" back={{ href: '/bikes/', label: 'Bike shop' }} />
+<Layout title="New work request">
+  <PageHeader title="New work request" back={{ href: '/bikes/', label: 'Bike shop' }} />
   <form id="ticket-form">
     <label>Bike <select name="bike_id" required></select></label>
     <p id="no-bikes" class="muted" hidden>No bikes yet: <a href="/bikes/list/">add one first</a>.</p>
@@ -28,7 +28,7 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
 
     <label class="check" id="notify-field"><input type="checkbox" name="notify" checked /> Send notification of assigned bike</label>
     <p id="ticket-error" class="error" role="alert"></p>
-    <button type="submit" id="ticket-submit">Request work</button>
+    <button type="submit" id="ticket-submit">Send work request</button>
   </form>
 </Layout>
 

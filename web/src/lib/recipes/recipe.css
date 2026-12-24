@@ -1,8 +1,8 @@
 /* A recipe's formatted instructions (pages/recipes/recipe.astro). Items are big enough
    to tap with a thumb, and crossed-off ones are dimmed and struck through. */
 .recipe-body { line-height: 1.5; overflow-wrap: anywhere; font-size: 1.05rem; }
-.recipe-body h2 { font-size: 1.35rem; margin: 1.4rem 0 0.4rem; }
-.recipe-body h3 { font-size: 1.15rem; margin: 1.1rem 0 0.3rem; }
+.recipe-body h2 { font-size: 1.3em; margin: 1.4rem 0 0.4rem; }
+.recipe-body h3 { font-size: 1.1em; margin: 1.1rem 0 0.3rem; }
 .recipe-body > :first-child { margin-top: 0; }
 .recipe-body p { margin: 0.4rem 0; }
 .recipe-body ul, .recipe-body ol { margin: 0.3rem 0; padding-left: 1.5rem; }

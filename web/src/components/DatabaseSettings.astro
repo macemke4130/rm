@@ -1,0 +1,180 @@
+---
+// Settings → Database: how much of JawsDB's 5 MB is used, the biggest tables, and two
+// cleanups (old bought shopping items, rides that never count towards distance).
+// Each cleanup asks first and says how many rows will go. Numbers come from GET /api/storage.
+---
+
+<section id="database">
+  <h2>Database</h2>
+  <p id="storage-summary" class="muted">
+    Checking…
+  </p>
+  <div class="meter" aria-hidden="true">
+    <div id="storage-bar"></div>
+  </div>
+  <details>
+    <summary>Biggest tables</summary>
+    <ul id="storage-tables"></ul>
+    <p class="muted small">Every table and index takes at least 16 KB, even when empty. Row counts are MySQL's estimates.</p>
+  </details>
+
+  <div class="cleanup">
+    <div>
+      <strong>Bought shopping items</strong>
+      <p class="muted small">
+        Delete items bought more than 30 days ago. <span id="shopping-count"></span>
+      </p>
+    </div>
+    <button type="button" id="cleanup-shopping" class="danger" disabled>
+      Delete
+    </button>
+  </div>
+  <div class="cleanup">
+    <div>
+      <strong>Old Strava rides</strong>
+      <p class="muted small">
+        Delete rides from before a bike's starting distance. They never count towards its distance, but they're listed on its page.{" "}
+        <span id="rides-count"></span>
+      </p>
+    </div>
+    <button type="button" id="cleanup-rides" class="danger" disabled>
+      Delete
+    </button>
+  </div>
+  <p id="cleanup-status" role="status"></p>
+</section>
+
+<style>
+  section {
+    margin-top: 1rem;
+    padding: 0.8rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 0.7rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  h2 {
+    font-size: 1.05rem;
+    margin: 0;
+  }
+  p {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  p:empty {
+    display: none;
+  }
+  .small {
+    font-size: 0.8rem;
+  }
+  .meter {
+    height: 0.6rem;
+    border-radius: 1rem;
+    background: var(--line);
+    overflow: hidden;
+  }
+  #storage-bar {
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+    transition: width 0.3s;
+  }
+  #storage-bar.high {
+    background: var(--danger);
+  }
+  summary {
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  ul {
+    list-style: none;
+    margin: 0.4rem 0;
+    padding: 0;
+    display: grid;
+    gap: 0.2rem;
+    font-size: 0.85rem;
+  }
+  ul :global(li) {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .cleanup {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--line);
+  }
+  .danger {
+    background: var(--danger);
+    color: var(--card);
+    flex: none;
+  }
+</style>
+
+<script>
+  import { api } from "../lib/api";
+
+  interface Storage {
+    used_bytes: number;
+    limit_bytes: number;
+    folks_bytes: number;
+    tables: { name: string; rows: number; bytes: number }[];
+    shopping_cleanup: number;
+    rides_cleanup: number;
+  }
+
+  const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const status = $<HTMLParagraphElement>("#cleanup-status");
+  const kb = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
+  const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+  const rows = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
+
+  async function load() {
+    const storage = await api<Storage>("/api/storage");
+    const percent = (storage.used_bytes / storage.limit_bytes) * 100;
+    $("#storage-summary").textContent = `${mb(storage.used_bytes)} of ${mb(storage.limit_bytes)} used (${Math.round(percent)}%)`;
+    $("#storage-bar").style.width = `${Math.min(percent, 100)}%`;
+    $("#storage-bar").classList.toggle("high", percent >= 80);
+    $("#storage-tables").replaceChildren(
+      ...storage.tables.slice(0, 8).map((table) => {
+        const row = document.createElement("li");
+        row.append(Object.assign(document.createElement("span"), { textContent: `${table.name} (${table.rows} rows)` }));
+        row.append(Object.assign(document.createElement("span"), { textContent: kb(table.bytes) }));
+        return row;
+      }),
+    );
+    showCount("shopping", storage.shopping_cleanup);
+    showCount("rides", storage.rides_cleanup);
+  }
+
+  function showCount(which: "shopping" | "rides", count: number) {
+    $(`#${which}-count`).textContent = count ? `${rows(count)} to delete.` : "Nothing to delete.";
+    const button = $<HTMLButtonElement>(`#cleanup-${which}`);
+    button.disabled = count === 0;
+    button.dataset.count = String(count);
+  }
+
+  async function cleanup(which: "shopping" | "rides", what: string) {
+    const button = $<HTMLButtonElement>(`#cleanup-${which}`);
+    if (!confirm(`Delete ${rows(Number(button.dataset.count))} of ${what}? This can't be undone.`)) return;
+    button.disabled = true;
+    status.textContent = "Deleting…";
+    try {
+      const { deleted } = await api<{ deleted: number }>(`/api/cleanup/${which}`, { method: "POST" });
+      status.textContent = `Deleted ${rows(deleted)}.`;
+      await load();
+    } catch (e) {
+      status.textContent = (e as Error).message;
+      button.disabled = false;
+    }
+  }
+
+  $("#cleanup-shopping").addEventListener("click", () => cleanup("shopping", "bought shopping items"));
+  $("#cleanup-rides").addEventListener("click", () => cleanup("rides", "old Strava rides"));
+  load().catch((e) => ($("#storage-summary").textContent = (e as Error).message));
+</script>

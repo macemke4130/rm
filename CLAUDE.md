@@ -75,6 +75,8 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `POST /api/bike-tickets/{id}/labor` | Add a labor item `{name, note?}` to an unfinished ticket |
 | `POST /api/bike-labor/{id}`, `DELETE /api/bike-labor/{id}` | Tick an item `{done: true/false}` (the first tick moves an open ticket to in progress); remove it |
 | `PUT /api/bike-labor/{id}/note` | `{note}` sets or clears an item's note (unfinished tickets only) |
+| `GET /api/storage` | Database size: `{used_bytes, limit_bytes, folks_bytes, tables: [{name, rows, bytes}], shopping_cleanup, rides_cleanup}` (the last two: rows each cleanup would delete) |
+| `POST /api/cleanup/shopping`, `POST /api/cleanup/rides` | Delete bought items older than 30 days, or rides from before their bike's starting distance; then `OPTIMIZE TABLE` → `{deleted}` |
 | `GET /api/recipes`, `POST /api/recipes` | All recipes `[{id, title}]`, A to Z; add `{title, source?, body?}` |
 | `GET`/`PUT`/`DELETE /api/recipes/{id}` | One recipe `{id, title, source, body, added_by}`; edit (same fields) or delete. No alerts |
 
@@ -82,7 +84,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 **Astro**, built as static files (`npm run build` → `web/dist`). Data loads in the browser with `fetch`; there is no server-side rendering.
 
 - `layouts/Layout.astro`: page shell and styles (phone-first, automatic dark mode). Sends logged-out visitors to `/login` unless the page passes `requireAuth={false}`.
-- `pages/`: `index` (grid of buttons, `components/TileGrid.astro`; a tile with a `badge` id gets a count bubble, which the Bike shop and Repair queue tiles use for the repair queue, via `lib/bikes/queue-count.ts`), `shopping`, `chores`, `bikes/` (the bike shop, see below), `recipes/` (see below), `where` (location sharing), `settings` (notifications), `login`. `PageHeader` takes an optional `back` link for pages inside a section.
+- `pages/`: `index` (grid of buttons, `components/TileGrid.astro`; a tile with a `badge` id gets a count bubble, which the Bike shop and Repair queue tiles use for the repair queue, via `lib/bikes/queue-count.ts`), `shopping`, `chores`, `bikes/` (the bike shop, see below), `recipes/` (see below), `where` (location sharing), `settings` (notifications, bike reminders, and the Database section: `components/DatabaseSettings.astro`), `login`. `PageHeader` takes an optional `back` link for pages inside a section.
 - `lib/api.ts`: `fetch` wrapper that adds the token and turns errors into exceptions. A rejected saved token logs you out.
 - `lib/auth.ts`: token and name in `localStorage`.
 - `lib/tauri.ts`: `inTauri()` tells the app from a browser; `openExternal()` opens links outside the app.
@@ -185,7 +187,8 @@ The JawsDB MySQL database is shared with the old Express app, which is still liv
 - Bike shop: `bikes` (with `strava_bike_id`, `start_distance_m`, `start_distance_at`), `bike_rides` (imported rides, about 100 bytes each), `bike_tickets` (status ENUM `open`/`in_progress`/`done`, `needed_by` DATE), `bike_ticket_labor` (deleted with its ticket) and `bike_tasks` (unique `name`).
 - `recipes`: `title`, `source`, `body` (cleaned HTML, TEXT), `added_by`, `created_at`, `updated_at`.
 - ENUM columns are selected with `CAST(col AS CHAR)` so they map to a Rust `String`.
-- **JawsDB's free plan is limited to 5 MB**, so avoid tables that grow without limit.
+- **JawsDB's free plan is limited to 5 MB**, so avoid tables that grow without limit. Settings → Database shows the usage (`server/src/storage/`): it reads `information_schema` with `information_schema_stats_expiry = 0`, because MySQL 8 otherwise caches those numbers for a day. The folks app's tables are left out of the list (`FOLKS_TABLES`) but counted in the total. Every InnoDB table and index takes at least 16 KB, so most of the space is fixed cost per table.
+- **Cleanups** (`storage/cleanup.rs`, buttons on Settings): bought shopping items older than 30 days (the old app's undated ones count as old; this also removes them from the old /rm app's history), and rides from before their bike's starting distance (same rule as the distance sum; re-importing an old page brings them back). Each ends with `OPTIMIZE TABLE`, since deleting alone leaves the space inside the table. **Never** add a cleanup for finished chores (they are the points totals) or the folks tables.
 
 ## Local development
 
@@ -195,7 +198,7 @@ The JawsDB MySQL database is shared with the old Express app, which is still liv
 
 **Run the server:** `cargo run -p server` from the repo root → http://localhost:3000. It serves `web/dist`, so run `npm run build` in `web/` first to see current pages.
 
-**Work on the website:** with the server running, `cd web && npm run dev` → http://localhost:4321. Pages reload as you edit, and `/api` is forwarded to the Rust server.
+**Work on the website:** `cd web && npm run dev` starts both the Rust server and the Astro dev site (`web/scripts/dev.mjs`; Ctrl+C stops both) → http://localhost:4321. Pages reload as you edit, and `/api` is forwarded to the Rust server. Rust changes still need a restart. `npm run dev:web` starts only the Astro site (when the server is already running elsewhere); `tauri android dev` uses that one, so the phone flow below still runs the server in its own tab.
 
 **Run the app on a phone with live reload:**
 1. Plug in a Pixel with USB debugging on; `adb devices` should list it.

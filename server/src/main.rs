@@ -16,6 +16,7 @@ mod rides;
 mod routes;
 mod shopping;
 mod state;
+mod storage;
 mod users;
 
 use state::AppState;

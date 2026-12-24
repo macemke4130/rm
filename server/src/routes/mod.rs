@@ -18,6 +18,7 @@ mod rides;
 mod shopping;
 mod shopping_bulk;
 mod shopping_edit;
+mod storage;
 mod web_files;
 
 use crate::{config::Config, cors, state::AppState};
@@ -55,6 +56,8 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/bike-labor/{id}/note", put(bike_labor_note::set))
         .route("/api/recipes", get(recipes::list).post(recipes::add))
         .route("/api/recipes/{id}", get(recipes::one).put(recipes::update).delete(recipes::delete))
+        .route("/api/storage", get(storage::usage))
+        .route("/api/cleanup/{which}", post(storage::run))
         .route("/api/location", post(locations::report))
         .route("/api/locations", get(locations::latest))
         // Any other URL is a file from the web interface (e.g. / or /login).

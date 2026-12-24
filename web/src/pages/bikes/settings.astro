@@ -1,0 +1,16 @@
+---
+// Bike shop settings: the lists the shop's tickets use, each on its own page.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import TileGrid from '../../components/TileGrid.astro';
+
+const sections = [
+  { href: '/bikes/statuses/', label: 'Statuses', icon: '🏷️' },
+  { href: '/bikes/labor/', label: 'Labor list', icon: '📋' },
+];
+---
+
+<Layout title="Bike shop settings">
+  <PageHeader title="Bike shop settings" back={{ href: '/bikes/', label: 'Bike shop' }} />
+  <TileGrid tiles={sections} />
+</Layout>

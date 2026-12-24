@@ -44,7 +44,7 @@ import PageHeader from '../../components/PageHeader.astro';
       const [tickets, bikes] = await Promise.all([api<Ticket[]>('/api/bike-tickets'), loadBikes()]);
       const shown = tickets.filter((ticket) => !owner || bikes.find((bike) => bike.id === ticket.bike_id)?.owner === owner);
       const fail = (message: string) => (pendingError = message);
-      queue.replaceChildren(...shown.map((ticket) => ticketCard(ticket, bikes.find((bike) => bike.id === ticket.bike_id), load, fail)));
+      queue.replaceChildren(...shown.map((ticket) => ticketCard(ticket, bikes.find((bike) => bike.id === ticket.bike_id), load, fail, 'brief')));
       status.textContent = pendingError || (shown.length ? '' : 'Nothing in the queue. Time for a ride.');
       pendingError = '';
       scheduleBikeReminders(tickets).catch(() => {}); // the queue may have changed

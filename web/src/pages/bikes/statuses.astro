@@ -1,0 +1,131 @@
+---
+// Ticket statuses: add, rename, reorder (the order of the ticket page's menu), and delete
+// added ones that no ticket uses. Each status counts as "not started" or "in progress";
+// only the built-in Done finishes a ticket (recording who did it, and alerting).
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+---
+
+<Layout title="Statuses">
+  <PageHeader title="Statuses" back={{ href: '/bikes/settings/', label: 'Bike shop settings' }} />
+  <form id="status-form">
+    <h2 id="status-form-title">Add a status</h2>
+    <label>Name <input name="name" maxlength="40" required placeholder="Waiting for parts" /></label>
+    <label>Counts as
+      <select name="stage">
+        <option value="in_progress">In progress</option>
+        <option value="open">Not started</option>
+      </select>
+    </label>
+    <p class="muted hint" id="status-hint">“Not started” tickets move to In progress when the first labor item is ticked. Only Done finishes a ticket.</p>
+    <p id="status-error" class="error" role="alert"></p>
+    <button type="submit" id="status-submit">Add status</button>
+    <button type="button" id="status-cancel" class="quiet" hidden>Cancel</button>
+  </form>
+  <ul id="statuses"></ul>
+</Layout>
+
+<style>
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 1rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  #status-form-title, .hint, #status-error, #status-submit { grid-column: 1 / -1; margin: 0; }
+  #status-form-title { font-size: 1rem; }
+  .hint { font-size: 0.8rem; }
+  form.editing #status-submit { grid-column: auto; }
+  form.built-in label:has(select) { opacity: 0.5; }
+  #status-error:empty, button[hidden] { display: none; }
+  #statuses { list-style: none; margin: 0; padding: 0; }
+  #statuses :global(li) { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+  #statuses :global(.name) { flex: 1; min-width: 0; }
+  #statuses :global(.name small) { display: block; font-size: 0.8rem; }
+  #statuses :global(.row-buttons) { display: flex; flex: none; }
+  #statuses :global(.row-buttons button) { padding: 0.4rem 0.5rem; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { loadStatuses, STAGE_LABELS, type BikeStatus } from '../../lib/bikes/types';
+
+  const form = document.querySelector<HTMLFormElement>('#status-form')!;
+  const error = document.querySelector<HTMLParagraphElement>('#status-error')!;
+  const list = document.querySelector<HTMLUListElement>('#statuses')!;
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement & HTMLSelectElement;
+  let statuses: BikeStatus[] = [];
+  let editing: BikeStatus | null = null;
+
+  // The form adds a status, or edits the one whose Edit button was tapped.
+  // A built-in status can be renamed, but keeps its stage.
+  function setEditing(status: BikeStatus | null) {
+    editing = status;
+    field('name').value = status?.name ?? '';
+    field('stage').value = status && status.stage !== 'done' ? status.stage : 'in_progress';
+    field('stage').disabled = Boolean(status?.builtin_stage);
+    form.classList.toggle('editing', Boolean(status));
+    form.classList.toggle('built-in', Boolean(status?.builtin_stage));
+    document.querySelector('#status-form-title')!.textContent = status ? 'Edit status' : 'Add a status';
+    document.querySelector('#status-submit')!.textContent = status ? 'Save' : 'Add status';
+    document.querySelector<HTMLElement>('#status-cancel')!.hidden = !status;
+    error.textContent = '';
+    if (status) (form.scrollIntoView({ behavior: 'smooth' }), field('name').focus());
+  }
+
+  const small = (text: string, onClick: () => void, label: string, disabled = false) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: text, disabled });
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', onClick);
+    return button;
+  };
+
+  function show(next: BikeStatus[]) {
+    statuses = next;
+    // Done is always last, so only the others can be moved.
+    const movable = statuses.filter((status) => status.stage !== 'done');
+    list.replaceChildren(...statuses.map((status) => {
+      const row = document.createElement('li');
+      const name = Object.assign(document.createElement('span'), { className: 'name', textContent: status.name });
+      const kind = status.builtin_stage ? 'Built in' : STAGE_LABELS[status.stage];
+      name.append(Object.assign(document.createElement('small'), { className: 'muted', textContent: `${kind} · ${status.used} ticket${status.used === 1 ? '' : 's'}` }));
+      const buttons = Object.assign(document.createElement('span'), { className: 'row-buttons' });
+      const index = movable.indexOf(status);
+      if (index >= 0) {
+        buttons.append(small('↑', () => move(index, -1), `Move ${status.name} up`, index === 0));
+        buttons.append(small('↓', () => move(index, 1), `Move ${status.name} down`, index === movable.length - 1));
+      }
+      buttons.append(small('Edit', () => setEditing(status), `Edit ${status.name}`));
+      if (!status.builtin_stage && status.used === 0) buttons.append(small('Delete', () => remove(status), `Delete ${status.name}`));
+      row.append(name, buttons);
+      return row;
+    }));
+  }
+
+  async function change(call: () => Promise<BikeStatus[]>) {
+    error.textContent = '';
+    try {
+      show(await call());
+      return true;
+    } catch (e) {
+      error.textContent = (e as Error).message;
+      return false;
+    }
+  }
+
+  function move(index: number, by: -1 | 1) {
+    const ids = statuses.filter((status) => status.stage !== 'done').map((status) => status.id);
+    [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
+    change(() => api('/api/bike-statuses/order', { method: 'POST', body: { ids } }));
+  }
+
+  function remove(status: BikeStatus) {
+    if (confirm(`Delete “${status.name}”?`)) change(() => api(`/api/bike-statuses/${status.id}`, { method: 'DELETE' }));
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body = { name: field('name').value, stage: field('stage').value };
+    const ok = await change(() => api(editing ? `/api/bike-statuses/${editing.id}` : '/api/bike-statuses', { method: editing ? 'PUT' : 'POST', body }));
+    if (ok) setEditing(null);
+  });
+  document.querySelector('#status-cancel')!.addEventListener('click', () => setEditing(null));
+
+  loadStatuses().then(show).catch((e) => (error.textContent = (e as Error).message));
+</script>

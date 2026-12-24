@@ -1,34 +1,19 @@
-// Moving a ticket between open, in progress and done. Done records who did the work
-// and when; reopening clears that. A done ticket can only be reopened, not edited.
-use serde::Deserialize;
+// Moving a ticket to a status. Done records who did the work and when; any other status
+// clears that (so choosing one on a done ticket reopens it). A done ticket can't be edited.
+use super::statuses::BikeStatus;
 use sqlx::MySqlPool;
 
-#[derive(Deserialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum Status {
-    Open,
-    InProgress,
-    Done,
-}
-
-impl Status {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Status::Open => "open",
-            Status::InProgress => "in_progress",
-            Status::Done => "done",
-        }
-    }
-}
-
 /// Returns rows matched: 0 if the ticket doesn't exist (or, when finishing, is already done).
-pub async fn set(pool: &MySqlPool, id: i32, status: Status, done_by: &str) -> sqlx::Result<u64> {
-    let result = if status == Status::Done {
-        let sql = "UPDATE bike_tickets SET status = 'done', done_by = ?, done_at = NOW() WHERE id = ? AND status <> 'done'";
+pub async fn set(pool: &MySqlPool, id: i32, status: &BikeStatus, done_by: &str) -> sqlx::Result<u64> {
+    let result = if status.stage == "done" {
+        let sql = "UPDATE bike_tickets SET status = 'done', status_id = NULL, done_by = ?, done_at = NOW()
+            WHERE id = ? AND status <> 'done'";
         sqlx::query(sql).bind(done_by).bind(id).execute(pool).await?
     } else {
-        let sql = "UPDATE bike_tickets SET status = ?, done_by = NULL, done_at = NULL WHERE id = ?";
-        sqlx::query(sql).bind(status.as_str()).bind(id).execute(pool).await?
+        // Built-ins are stored as NULL (see the migration).
+        let status_id = status.builtin_stage.is_none().then_some(status.id);
+        let sql = "UPDATE bike_tickets SET status = ?, status_id = ?, done_by = NULL, done_at = NULL WHERE id = ?";
+        sqlx::query(sql).bind(&status.stage).bind(status_id).bind(id).execute(pool).await?
     };
     Ok(result.rows_affected())
 }

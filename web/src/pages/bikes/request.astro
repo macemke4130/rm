@@ -170,7 +170,9 @@ import LaborPicker from '../../components/bikes/LaborPicker.astro';
     };
     try {
       const saved = await api<Ticket>(editId ? `/api/bike-tickets/${editId}` : '/api/bike-tickets', { method: editId ? 'PUT' : 'POST', body });
-      location.href = editId ? document.referrer || '/bikes/queue/' : `/bikes/queue/#ticket-${saved.id}`;
+      // An edit goes back to the ticket's page (replace: Back then skips this form); a new one to the queue.
+      if (editId) location.replace(`/bikes/ticket/?id=${editId}`);
+      else location.href = `/bikes/queue/#ticket-${saved.id}`;
     } catch (e) {
       error.textContent = (e as Error).message;
     }

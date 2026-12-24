@@ -2,6 +2,7 @@
 mod bike_distance;
 mod bike_labor;
 mod bike_labor_note;
+mod bike_statuses;
 mod bike_tasks;
 mod bike_ticket_actions;
 mod bike_tickets;
@@ -48,6 +49,9 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/rides/unlinked", get(rides::unlinked))
         .route("/api/bike-tasks", get(bike_tasks::list).post(bike_tasks::save))
         .route("/api/bike-tasks/{id}", put(bike_tasks::update).delete(bike_tasks::delete))
+        .route("/api/bike-statuses", get(bike_statuses::list).post(bike_statuses::add))
+        .route("/api/bike-statuses/order", post(bike_statuses::reorder))
+        .route("/api/bike-statuses/{id}", put(bike_statuses::update).delete(bike_statuses::delete))
         .route("/api/bike-tickets", get(bike_tickets::queue).post(bike_tickets::create))
         .route("/api/bike-tickets/{id}", get(bike_tickets::one).put(bike_tickets::update).delete(bike_tickets::delete))
         .route("/api/bike-tickets/{id}/status", post(bike_ticket_actions::set_status))

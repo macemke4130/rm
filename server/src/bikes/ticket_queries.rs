@@ -3,9 +3,14 @@ use super::labor;
 use super::ticket::{Ticket, TicketInput};
 use sqlx::MySqlPool;
 
-const SELECT_TICKET: &str = "SELECT id, bike_id, CAST(status AS CHAR) AS status, notes, needed_by,
-    CAST(requested_by AS CHAR) AS requested_by, created_at, CAST(done_by AS CHAR) AS done_by, done_at
-    FROM bike_tickets";
+// The status's name comes from its chosen status, or the built-in one for its stage
+// (status_id NULL; see the bike_statuses migration).
+const SELECT_TICKET: &str = "SELECT t.id, t.bike_id, CAST(t.status AS CHAR) AS status,
+    COALESCE(s.id, b.id) AS status_id, COALESCE(s.name, b.name) AS status_name, t.notes, t.needed_by,
+    CAST(t.requested_by AS CHAR) AS requested_by, t.created_at, CAST(t.done_by AS CHAR) AS done_by, t.done_at
+    FROM bike_tickets t
+    LEFT JOIN bike_statuses s ON s.id = t.status_id
+    LEFT JOIN bike_statuses b ON b.builtin_stage = t.status";
 
 pub enum Which {
     /// The repair queue: unfinished work, by needed-by date (undated last), then oldest first.
@@ -17,9 +22,9 @@ pub enum Which {
 
 pub async fn list(pool: &MySqlPool, which: Which) -> sqlx::Result<Vec<Ticket>> {
     let (filter, id) = match which {
-        Which::Queue => ("WHERE status <> 'done' ORDER BY needed_by IS NULL, needed_by, created_at", None),
-        Which::Bike(id) => ("WHERE bike_id = ? ORDER BY created_at DESC", Some(id)),
-        Which::One(id) => ("WHERE id = ?", Some(id)),
+        Which::Queue => ("WHERE t.status <> 'done' ORDER BY t.needed_by IS NULL, t.needed_by, t.created_at", None),
+        Which::Bike(id) => ("WHERE t.bike_id = ? ORDER BY t.created_at DESC", Some(id)),
+        Which::One(id) => ("WHERE t.id = ?", Some(id)),
     };
     let sql = format!("{SELECT_TICKET} {filter}");
     let mut query = sqlx::query_as(&sql);

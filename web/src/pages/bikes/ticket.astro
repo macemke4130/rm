@@ -1,0 +1,139 @@
+---
+// One repair ticket (/bikes/ticket/?id=12), with its Status menu (Done asks who did it;
+// "＋ New status…" adds one), Edit and Delete. The queue and bike pages link here.
+import Layout from '../../layouts/Layout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import RichText from '../../components/bikes/RichText.astro';
+import LaborPicker from '../../components/bikes/LaborPicker.astro';
+---
+
+<Layout title="Repair ticket">
+  <PageHeader title="Repair ticket" back={{ href: '/bikes/queue/', label: 'Repair queue' }} />
+  <p id="ticket-status" class="muted" role="status">Loading…</p>
+  <div id="ticket"></div>
+  <!-- More labor can be added while the ticket isn't done: "＋ Add labor" opens the picker.
+       The card moves this inside itself, under its Labor list. -->
+  <section id="labor-section" hidden>
+    <button type="button" id="labor-toggle" class="secondary" aria-expanded="false" aria-controls="labor-adder">＋ Add labor</button>
+    <div id="labor-adder" hidden><LaborPicker /></div>
+    <p id="labor-status" class="muted small" role="status"></p>
+  </section>
+  <!-- Notes can be changed here while the ticket isn't done (a done one shows them read-only).
+       The card moves this box inside itself, above Labor. -->
+  <section id="notes-section" hidden>
+    <h3>Notes</h3>
+    <RichText id="ticket-notes" />
+    <div class="notes-actions">
+      <button type="button" id="notes-save" hidden>Save notes</button>
+      <span id="notes-status" class="muted small" role="status"></span>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  #ticket-status:empty, #notes-save[hidden], #notes-section[hidden], #labor-section[hidden], #labor-status:empty { display: none; }
+  #labor-section, #labor-adder { display: grid; gap: 0.5rem; }
+  #labor-adder[hidden] { display: none; }
+  #labor-toggle { justify-self: start; padding: 0.45rem 0.9rem; }
+  #notes-section { display: grid; gap: 0.5rem; }
+  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0; }
+  .notes-actions { display: flex; align-items: center; gap: 0.75rem; }
+  .small { font-size: 0.85rem; }
+</style>
+
+<script>
+  import { api } from '../../lib/api';
+  import { scheduleBikeReminders } from '../../lib/bikes/reminders';
+  import { ticketCard } from '../../lib/bikes/ticket-card';
+  import { loadBikes, loadStatuses, type Ticket } from '../../lib/bikes/types';
+
+  const id = Number(new URLSearchParams(location.search).get('id'));
+  const status = document.querySelector<HTMLParagraphElement>('#ticket-status')!;
+  const box = document.querySelector<HTMLDivElement>('#ticket')!;
+  let pendingError = ''; // shown after the reload that follows a failed action
+  let current: Ticket | null = null;
+  const notesSection = document.querySelector<HTMLElement>('#notes-section')!;
+  const laborSection = document.querySelector<HTMLElement>('#labor-section')!;
+  const notesBox = document.querySelector<HTMLDivElement>('#ticket-notes')!;
+  const notesSave = document.querySelector<HTMLButtonElement>('#notes-save')!;
+  const notesStatus = document.querySelector<HTMLSpanElement>('#notes-status')!;
+  let savedNotes = '';
+
+  // Fills the notes box, unless it has unsaved typing (a status change reloads the page's data).
+  function showNotes(ticket: Ticket) {
+    notesSection.hidden = ticket.status === 'done';
+    laborSection.hidden = ticket.status === 'done';
+    if (notesBox.innerHTML !== savedNotes) return;
+    savedNotes = notesBox.innerHTML = ticket.notes ?? ''; // cleaned by the server
+    notesSave.hidden = true;
+  }
+
+  // Tasks picked together are added one after another, in order, then the card redraws.
+  const laborStatus = document.querySelector<HTMLParagraphElement>('#labor-status')!;
+  const laborToggle = document.querySelector<HTMLButtonElement>('#labor-toggle')!;
+  const laborAdder = document.querySelector<HTMLDivElement>('#labor-adder')!;
+  function showPicker(open: boolean) {
+    laborAdder.hidden = !open;
+    laborToggle.textContent = open ? 'Close' : '＋ Add labor';
+    laborToggle.setAttribute('aria-expanded', String(open));
+  }
+  laborToggle.addEventListener('click', () => (showPicker(laborAdder.hidden !== false), (laborStatus.textContent = "")));
+
+  document.querySelector('#labor-picker')!.addEventListener('labor-picked', async (event) => {
+    const { items } = (event as CustomEvent<{ items: { name: string; note: string | null }[] }>).detail;
+    laborStatus.textContent = 'Adding…';
+    try {
+      for (const item of items) await api(`/api/bike-tickets/${id}/labor`, { method: 'POST', body: item });
+      laborStatus.textContent = `Added ${items.length} to the labor list.`;
+      showPicker(false);
+    } catch (e) {
+      laborStatus.textContent = (e as Error).message;
+    }
+    load();
+  });
+
+  notesBox.addEventListener('input', () => {
+    // The button only appears once the notes differ from what's saved.
+    notesSave.hidden = notesBox.innerHTML === savedNotes;
+    notesStatus.textContent = notesSave.hidden ? '' : 'Not saved yet';
+  });
+
+  notesSave.addEventListener('click', async () => {
+    if (!current) return;
+    notesSave.disabled = true;
+    const notes = notesBox.textContent?.trim() ? notesBox.innerHTML : null;
+    try {
+      // The edit endpoint takes the bike and date too: send them unchanged.
+      const body = { bike_id: current.bike_id, needed_by: current.needed_by, notes };
+      current = await api<Ticket>(`/api/bike-tickets/${id}`, { method: 'PUT', body });
+      savedNotes = notesBox.innerHTML = current.notes ?? '';
+      notesStatus.textContent = 'Saved';
+      notesSave.hidden = true;
+    } catch (e) {
+      notesStatus.textContent = (e as Error).message;
+    }
+    notesSave.disabled = false;
+  });
+
+  // The needed-by reminders depend on the whole queue, so refresh them after a change.
+  const refreshReminders = () => api<Ticket[]>('/api/bike-tickets').then(scheduleBikeReminders).catch(() => {});
+
+  async function load() {
+    try {
+      const [ticket, bikes, statuses] = await Promise.all([api<Ticket>(`/api/bike-tickets/${id}`), loadBikes(), loadStatuses()]);
+      const deleted = () => (refreshReminders(), location.replace('/bikes/queue/'));
+      const fail = (message: string) => (pendingError = message);
+      const changed = () => (refreshReminders(), load());
+      current = ticket;
+      const parts = { statuses, deleted, notesEditor: notesSection, laborAdder: laborSection };
+      box.replaceChildren(ticketCard(ticket, bikes.find((bike) => bike.id === ticket.bike_id), changed, fail, parts));
+      showNotes(ticket);
+      status.textContent = pendingError;
+      pendingError = '';
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+  }
+
+  load();
+</script>

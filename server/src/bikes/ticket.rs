@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 pub struct Ticket {
     pub id: i32,
     pub bike_id: i32,
-    pub status: String, // "open", "in_progress" or "done"
+    pub status: String, // the stage: "open", "in_progress" or "done"
+    pub status_id: Option<i32>, // the status chosen (bikes/statuses.rs)
+    pub status_name: Option<String>,
     pub notes: Option<String>, // cleaned HTML (rich_text.rs)
     pub needed_by: Option<NaiveDate>,
     pub requested_by: String,

@@ -8,6 +8,8 @@ pub mod labor;
 pub mod labor_note;
 pub mod queries;
 pub mod status;
+pub mod status_edit;
+pub mod statuses;
 pub mod task_edit;
 pub mod tasks;
 pub mod ticket;

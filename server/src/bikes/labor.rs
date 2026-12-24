@@ -44,7 +44,8 @@ pub async fn tick(pool: &MySqlPool, id: i32, by: Option<&str>) -> sqlx::Result<O
     let sql = "UPDATE bike_ticket_labor SET done_by = ?, done_at = IF(? IS NULL, NULL, NOW()) WHERE id = ?";
     sqlx::query(sql).bind(by).bind(by).bind(id).execute(pool).await?;
     if by.is_some() {
-        let sql = "UPDATE bike_tickets SET status = 'in_progress' WHERE id = ? AND status = 'open'";
+        // Any not-started status moves to the built-in In progress (status_id NULL).
+        let sql = "UPDATE bike_tickets SET status = 'in_progress', status_id = NULL WHERE id = ? AND status = 'open'";
         sqlx::query(sql).bind(ticket_id).execute(pool).await?;
     }
     Ok(Some(ticket_id))

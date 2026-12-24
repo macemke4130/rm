@@ -54,12 +54,27 @@ export interface Labor {
   done_at: string | null;
 }
 
+/** A status's stage, which the server's rules use (only Done finishes a ticket). */
 export type Status = 'open' | 'in_progress' | 'done';
+
+/** A named status (server/src/bikes/statuses.rs): the three built-ins plus any added. */
+export interface BikeStatus {
+  id: number;
+  name: string;
+  stage: Status;
+  builtin_stage: Status | null; // null for added statuses
+  used: number; // tickets with this status
+}
+
+export const STAGE_LABELS: Record<Status, string> = { open: 'Not started', in_progress: 'In progress', done: 'Finished' };
+export const loadStatuses = () => api<BikeStatus[]>('/api/bike-statuses');
 
 export interface Ticket {
   id: number;
   bike_id: number;
-  status: Status;
+  status: Status; // the stage
+  status_id: number | null;
+  status_name: string | null;
   notes: string | null; // cleaned HTML from the server
   needed_by: string | null; // "2027-01-10", a date at home
   requested_by: string;
@@ -101,5 +116,13 @@ export function neededText(ticket: Ticket): string {
   const today = dayKey(new Date());
   if (ticket.needed_by < today) return `Overdue: needed ${shortDate(ticket.needed_by)}`;
   if (ticket.needed_by === today) return 'Needed today';
-  return `Needed by ${shortDate(ticket.needed_by)}`;
+  const days = daysBetween(today, ticket.needed_by);
+  return `Needed by ${shortDate(ticket.needed_by)} - ${days} day${days === 1 ? '' : 's'} from now`;
+}
+
+/** Whole days from one "YYYY-MM-DD" to another. Both are read as UTC midnight, so
+ *  daylight saving changes can't make a day 23 or 25 hours long. */
+function daysBetween(from: string, to: string): number {
+  const utc = (day: string) => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
+  return Math.round((utc(to) - utc(from)) / 86_400_000);
 }

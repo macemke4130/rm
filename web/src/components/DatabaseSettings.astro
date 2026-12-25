@@ -1,6 +1,7 @@
 ---
-// Settings → Database: how much of JawsDB's 5 MB is used, the biggest tables, and two
-// cleanups (old bought shopping items, rides that never count towards distance).
+// Settings → Database: how much of JawsDB's 5 MB is used, the biggest tables, and three
+// cleanups (old bought shopping items, rides that never count towards distance, and
+// finished chores over 30 days old, whose points are banked first so totals don't change).
 // Each cleanup asks first and says how many rows will go. Numbers come from GET /api/storage.
 ---
 
@@ -39,6 +40,18 @@
     </div>
     <button type="button" id="cleanup-rides" class="danger" disabled>
       Delete
+    </button>
+  </div>
+  <div class="cleanup">
+    <div>
+      <strong>Finished chores</strong>
+      <p class="muted small">
+        Clean up chores finished more than 30 days ago. Their points are kept in each person's total.{" "}
+        <span id="chores-count"></span>
+      </p>
+    </div>
+    <button type="button" id="cleanup-chores" class="danger" disabled>
+      Clean up
     </button>
   </div>
   <p id="cleanup-status" role="status"></p>
@@ -126,7 +139,10 @@
     tables: { name: string; rows: number; bytes: number }[];
     shopping_cleanup: number;
     rides_cleanup: number;
+    chores_cleanup: number;
   }
+
+  type Which = "shopping" | "rides" | "chores";
 
   const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const status = $<HTMLParagraphElement>("#cleanup-status");
@@ -150,16 +166,17 @@
     );
     showCount("shopping", storage.shopping_cleanup);
     showCount("rides", storage.rides_cleanup);
+    showCount("chores", storage.chores_cleanup);
   }
 
-  function showCount(which: "shopping" | "rides", count: number) {
+  function showCount(which: Which, count: number) {
     $(`#${which}-count`).textContent = count ? `${rows(count)} to delete.` : "Nothing to delete.";
     const button = $<HTMLButtonElement>(`#cleanup-${which}`);
     button.disabled = count === 0;
     button.dataset.count = String(count);
   }
 
-  async function cleanup(which: "shopping" | "rides", what: string) {
+  async function cleanup(which: Which, what: string) {
     const button = $<HTMLButtonElement>(`#cleanup-${which}`);
     if (!confirm(`Delete ${rows(Number(button.dataset.count))} of ${what}? This can't be undone.`)) return;
     button.disabled = true;
@@ -176,5 +193,6 @@
 
   $("#cleanup-shopping").addEventListener("click", () => cleanup("shopping", "bought shopping items"));
   $("#cleanup-rides").addEventListener("click", () => cleanup("rides", "old Strava rides"));
+  $("#cleanup-chores").addEventListener("click", () => cleanup("chores", "finished chores (their points stay in the totals)"));
   load().catch((e) => ($("#storage-summary").textContent = (e as Error).message));
 </script>

@@ -59,7 +59,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `PUT /api/chores/{id}` | Edit an unfinished chore: same fields as adding (`once` needs no `due_date`), plus `next_due` (`YYYY-MM-DD`) |
 | `DELETE /api/chores/{id}` | Delete an unfinished chore (added by mistake) |
 | `POST /api/chores/{id}/defer` | Skip this occurrence of a repeating chore: no points, no alert; it moves to the date finishing would give → `{next_due}` |
-| `GET /api/chores/points` | All-time points per person |
+| `GET /api/chores/points` | All-time points per person: `users.banked_points` plus their finished chores still in the table |
 | `GET /api/frequent-chores`, `POST /api/frequent-chores` | The frequent chores menu, most used first: `[{id, name, points, notes, uses, last_done_at, last_done_by, mace_week, risa_week, my_last_at}]`; add `{name, points?, notes?}` |
 | `PUT`/`DELETE /api/frequent-chores/{id}` | Edit (new points count from the next tap) or remove from the menu (points earned are kept) |
 | `POST /api/frequent-chores/{id}/done`, `DELETE /api/frequent-done/{chore_id}` | Do it: points for whoever is logged in, at most once an hour each → `{chore_id, name, points}`; undo your own within 10 minutes |
@@ -93,8 +93,8 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `POST /api/bike-tickets/{id}/labor` | Add a labor item `{name, note?}` to an unfinished ticket |
 | `POST /api/bike-labor/{id}`, `DELETE /api/bike-labor/{id}` | Tick an item `{done: true/false}` (the first tick moves an open ticket to in progress); remove it |
 | `PUT /api/bike-labor/{id}/note` | `{note}` sets or clears an item's note (unfinished tickets only) |
-| `GET /api/storage` | Database size: `{used_bytes, limit_bytes, folks_bytes, tables: [{name, rows, bytes}], shopping_cleanup, rides_cleanup}` (the last two: rows each cleanup would delete) |
-| `POST /api/cleanup/shopping`, `POST /api/cleanup/rides` | Delete bought items older than 30 days, or rides from before their bike's starting distance; then `OPTIMIZE TABLE` → `{deleted}` |
+| `GET /api/storage` | Database size: `{used_bytes, limit_bytes, folks_bytes, tables: [{name, rows, bytes}], shopping_cleanup, rides_cleanup, chores_cleanup}` (the last three: rows each cleanup would delete) |
+| `POST /api/cleanup/shopping`, `/rides`, `/chores` | Delete bought items older than 30 days, rides from before their bike's starting distance, or chores finished over 30 days ago (points banked first); then `OPTIMIZE TABLE` → `{deleted}` |
 | `GET /api/recipes`, `POST /api/recipes` | All recipes `[{id, title}]`, A to Z; add `{title, source?, body?}` |
 | `GET`/`PUT`/`DELETE /api/recipes/{id}` | One recipe `{id, title, source, body, added_by}`; edit (same fields) or delete. No alerts |
 
@@ -122,7 +122,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 - **Editing** (`chores/edit.rs`): only unfinished chores. An unchanged next-due date keeps the exact due time; a new date means midnight at home; a weekly chore moves to its weekday on or after the chosen date. Input checks shared with adding are in `chores/validate.rs`.
 - **Tests:** `cargo test -p server` runs `chores/schedule_tests.rs` (early/late finishes, daylight saving) and `chores/edit_tests.rs`. Add a test when changing the date maths.
 - **Old data:** the old app saved due dates as midnight *UTC*. Reading converts any due date at exactly 00:00:00 UTC to midnight at home on that date (`chores/row.rs`). It also used MySQL's zero date, read as NULL.
-- **Points** are set per chore by how annoying it is (default 10); a person's total is the sum over everything they've finished, all time. Redeeming points is planned but not built (nothing records spending yet).
+- **Points** are set per chore by how annoying it is (default 10); a person's total is `users.banked_points` plus the points of their finished chores still in the table (`chores/points.rs`). Each finished row keeps the points it earned, so editing a chore's points only affects later occurrences. Redeeming points is planned but not built (nothing records spending yet).
 - **Frequent chores** (`server/src/frequent/`, `components/FrequentChores.astro`): a menu of things done too often to schedule (Dishes, Laundry), added in the chore form with Repeats → "Frequent". "Done" saves an ordinary finished row in `chores` (with `frequent_id`) for whoever is logged in, so the points totals include it; the item stays. Each person can do each item once an hour (`tap.rs`, against double taps), and Undo appears for 30 seconds (the server allows 10 minutes). Each item shows when it was last done and by whom, and each person's count for the last 7 days; most used first. No reminders. Alerts ("Mace did Dishes (+5)") are on unless turned off, per person on Settings (`components/FrequentAlertSettings.astro`, stored in `user_settings`): events are marked `frequent`, and `GET /api/events` leaves them out for anyone who turned them off (no `user_settings` row = on).
 - Anyone can do any chore (no assignment). Tapping **Done** asks "Done by: Me / <other person>", so you can tick off a chore the other person did and they get the points.
 - **Page:** points panel ("Your points" / the other person's), a collapsible form (`components/ChoreForm.astro`, for adding, and for editing when a chore card is tapped anywhere but its buttons (`editOnTap` in `lib/chores.ts` sends an `edit-chore` or `edit-frequent` event); Delete is in the form while editing), then Overdue (on fire: `components/chore-fire.css`, calmer with "reduce motion"), Today and Upcoming. Grouping is by day at home, in `lib/chores.ts`.
@@ -212,7 +212,7 @@ Despite the name, it now runs both background tasks: location sharing and activi
 The JawsDB MySQL database is used only by this app (the server, the website and the phone apps); the old Express app is retired, so schema changes no longer need to suit it. Its data formats are still in old rows (see Chores and `shopping_list`). The folks tables stay untouched.
 
 - Migrations live in `server/migrations/` as numbered `.sql` files. The server applies new ones on startup and records them in `_sqlx_migrations`. To change the schema, **add a new file** (e.g. `20270105120000_create_chores_v2.sql`); never edit one that has already run.
-- `users`: `email_address` (unique, ignoring case), `password_hash` (argon2), `display_name` (`ENUM('Risa','Mace')`). Account 1 is Mace, account 3 is Risa, and account 2 is an old test account with no `display_name`, so it can't log in here.
+- `users`: `email_address` (unique, ignoring case), `password_hash` (argon2), `banked_points` (points from cleaned-up chores), `display_name` (`ENUM('Risa','Mace')`). Account 1 is Mace, account 3 is Risa, and account 2 is an old test account with no `display_name`, so it can't log in here.
 - `shopping_list`: `added_by` and `got_by` are `ENUM('Risa','Mace')`. `date_complete` defaults to MySQL's "zero date" `0000-00-00 00:00:00`, which Rust's date types reject: don't select it without handling it (e.g. `NULLIF`).
 - `locations`: one row per report; only the last 24 hours per person are kept.
 - `events`: activity alerts (`user_id`, `message`, `frequent`, `created_at`); rows older than 7 days are deleted when new ones are added.
@@ -222,7 +222,7 @@ The JawsDB MySQL database is used only by this app (the server, the website and 
 - `recipes`: `title`, `source`, `body` (cleaned HTML, TEXT), `added_by`, `created_at`, `updated_at`.
 - ENUM columns are selected with `CAST(col AS CHAR)` so they map to a Rust `String`.
 - **JawsDB's free plan is limited to 5 MB**, so avoid tables that grow without limit. Settings → Database shows the usage (`server/src/storage/`): it reads `information_schema` with `information_schema_stats_expiry = 0`, because MySQL 8 otherwise caches those numbers for a day. The folks app's tables are left out of the list (`FOLKS_TABLES`) but counted in the total. Every InnoDB table and index takes at least 16 KB, so most of the space is fixed cost per table.
-- **Cleanups** (`storage/cleanup.rs`, buttons on Settings): bought shopping items older than 30 days (the old app's undated ones count as old), and rides from before their bike's starting distance (same rule as the distance sum; re-importing an old page brings them back). Each ends with `OPTIMIZE TABLE`, since deleting alone leaves the space inside the table. **Never** add a cleanup for finished chores (they are the points totals) or the folks tables.
+- **Cleanups** (`storage/cleanup.rs`, buttons on Settings): bought shopping items older than 30 days (the old app's undated ones count as old), and rides from before their bike's starting distance (same rule as the distance sum; re-importing an old page brings them back). and finished chores over 30 days old (`storage/chores.rs`: in one transaction with one cutoff time, it adds each person's points from those rows to `users.banked_points`, then deletes them, so totals never change; the last 30 days stay because "Last done", the frequent chores' stats and Undo read them). Each ends with `OPTIMIZE TABLE`, since deleting alone leaves the space inside the table. Any other way of deleting finished chores must bank their points the same way. **Never** add a cleanup for the folks tables.
 
 ## Local development
 

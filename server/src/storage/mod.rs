@@ -1,5 +1,6 @@
 // How much of the database's space is used (JawsDB's free plan allows 5 MB), for the
 // Settings page's storage meter. Cleanups that free space are in cleanup.rs.
+pub mod chores;
 pub mod cleanup;
 
 use serde::Serialize;

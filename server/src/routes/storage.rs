@@ -1,4 +1,4 @@
-// The Settings page's Database section: the storage meter and the two cleanups.
+// The Settings page's Database section: the storage meter and the cleanups.
 use crate::storage::{self, cleanup::{self, Cleanup}, TableSize};
 use crate::{auth::AuthUser, error::AppError, state::AppState};
 use axum::{extract::Path, extract::State, Json};
@@ -15,6 +15,7 @@ pub struct Storage {
     /// How many rows each cleanup would delete right now.
     shopping_cleanup: i64,
     rides_cleanup: i64,
+    chores_cleanup: i64,
 }
 
 // GET /api/storage
@@ -29,10 +30,11 @@ pub async fn usage(State(state): State<AppState>, _user: AuthUser) -> Result<Jso
         tables,
         shopping_cleanup: cleanup::count(&state.pool, Cleanup::Shopping).await?,
         rides_cleanup: cleanup::count(&state.pool, Cleanup::Rides).await?,
+        chores_cleanup: cleanup::count(&state.pool, Cleanup::Chores).await?,
     }))
 }
 
-// POST /api/cleanup/shopping or /api/cleanup/rides  ->  { "deleted": 315 }
+// POST /api/cleanup/shopping, /api/cleanup/rides or /api/cleanup/chores  ->  { "deleted": 315 }
 pub async fn run(State(state): State<AppState>, _user: AuthUser, Path(which): Path<Cleanup>) -> Result<Json<Value>, AppError> {
     let deleted = cleanup::run(&state.pool, which).await?;
     Ok(Json(json!({ "deleted": deleted })))

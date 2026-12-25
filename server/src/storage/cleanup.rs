@@ -2,6 +2,7 @@
 // (so the page can say how many rows will go) and then run. Deleted rows leave free
 // space inside the table that MySQL keeps for itself, so each run ends with
 // OPTIMIZE TABLE, which rebuilds the table and gives that space back.
+// Finished chores also bank their points first: see chores.rs.
 use sqlx::MySqlPool;
 
 /// Bought shopping items older than 30 days. Items the old app marked bought without a
@@ -19,6 +20,7 @@ const OLD_RIDES: &str = "FROM bike_rides r JOIN bikes b ON b.strava_bike_id = r.
 pub enum Cleanup {
     Shopping,
     Rides,
+    Chores,
 }
 
 impl Cleanup {
@@ -27,6 +29,7 @@ impl Cleanup {
             // (rows to delete, DELETE target, table to optimize)
             Cleanup::Shopping => (OLD_SHOPPING, "", "shopping_list"),
             Cleanup::Rides => (OLD_RIDES, "r", "bike_rides"),
+            Cleanup::Chores => (super::chores::OLD_CHORES, "", "chores"),
         }
     }
 }
@@ -39,6 +42,9 @@ pub async fn count(pool: &MySqlPool, cleanup: Cleanup) -> sqlx::Result<i64> {
 
 /// Deletes the rows, then gives the space back. Returns how many were deleted.
 pub async fn run(pool: &MySqlPool, cleanup: Cleanup) -> sqlx::Result<u64> {
+    if let Cleanup::Chores = cleanup {
+        return super::chores::run(pool).await; // banks the points first
+    }
     let (rows, target, table) = cleanup.parts();
     let deleted = sqlx::query(&format!("DELETE {target} {rows}")).execute(pool).await?.rows_affected();
     if deleted > 0 {

@@ -1,0 +1,89 @@
+---
+// Settings → Account: who you're logged in as, and forms to change your email or password
+// (GET/PUT /api/account...). Both ask for the current password. Changing either doesn't
+// log anything out: the phones' logins keep working.
+---
+
+<section id="account">
+  <h2>Account</h2>
+  <p id="account-who" class="muted"></p>
+
+  <details>
+    <summary>Change email</summary>
+    <form id="email-form">
+      <label>New email <input name="email" type="email" autocomplete="email" maxlength="255" required /></label>
+      <label>Current password <input name="current_password" type="password" autocomplete="current-password" required /></label>
+      <button type="submit">Save email</button>
+      <p class="result" role="status"></p>
+    </form>
+  </details>
+
+  <details>
+    <summary>Change password</summary>
+    <form id="password-form">
+      <label>Current password <input name="current_password" type="password" autocomplete="current-password" required /></label>
+      <label>New password <input name="new_password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required /></label>
+      <label>New password again <input name="repeat" type="password" autocomplete="new-password" minlength="8" maxlength="128" required /></label>
+      <button type="submit">Save password</button>
+      <p class="result" role="status"></p>
+    </form>
+  </details>
+</section>
+
+<style>
+  section { margin-top: 1rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+  #account-who { margin: 0 0 0.5rem; font-size: 0.9rem; }
+  details { border-top: 1px solid var(--line); padding: 0.6rem 0; }
+  summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  form { display: grid; gap: 0.6rem; margin-top: 0.6rem; }
+  label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+  .result { margin: 0; font-size: 0.85rem; }
+  .result:empty { display: none; }
+  .result.error { color: var(--danger); }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+  import { getToken } from '../lib/auth';
+
+  const who = document.querySelector<HTMLParagraphElement>('#account-who')!;
+
+  async function load() {
+    const account = await api<{ email: string; name: string }>('/api/account');
+    who.textContent = `Logged in as ${account.name} (${account.email})`;
+  }
+
+  /** Sends a form, shows the result under it, and clears it on success. */
+  function handle(form: HTMLFormElement, send: (fields: FormData) => Promise<string>) {
+    const result = form.querySelector<HTMLParagraphElement>('.result')!;
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('button')!;
+      button.disabled = true;
+      try {
+        result.textContent = await send(new FormData(form));
+        result.className = 'result';
+        form.reset();
+      } catch (e) {
+        result.textContent = (e as Error).message;
+        result.className = 'result error';
+      }
+      button.disabled = false;
+    });
+  }
+
+  handle(document.querySelector<HTMLFormElement>('#email-form')!, async (fields) => {
+    await api('/api/account/email', { method: 'PUT', body: { email: fields.get('email'), current_password: fields.get('current_password') } });
+    await load();
+    return 'Email changed. Use it next time you log in.';
+  });
+
+  handle(document.querySelector<HTMLFormElement>('#password-form')!, async (fields) => {
+    if (fields.get('new_password') !== fields.get('repeat')) throw new Error("The new passwords don't match");
+    await api('/api/account/password', { method: 'PUT', body: { current_password: fields.get('current_password'), new_password: fields.get('new_password') } });
+    return 'Password changed. Use it next time you log in.';
+  });
+
+  if (getToken()) load().catch((e) => (who.textContent = (e as Error).message));
+</script>

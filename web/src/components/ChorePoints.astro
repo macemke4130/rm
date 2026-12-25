@@ -1,10 +1,12 @@
 ---
-// "Your points" and the other person's points, all time.
+// "Your points" and the other person's points, all time, with the difference between them
+// underneath ("You're ahead by 25").
 ---
 
 <div class="points">
   <div><span class="label">Your points</span><strong id="points-mine">–</strong></div>
   <div><span class="label" id="points-other-label">Their points</span><strong id="points-other">–</strong></div>
+  <p id="points-delta" role="status"></p>
 </div>
 
 <style>
@@ -12,6 +14,9 @@
   .points div { display: grid; gap: 0.1rem; padding: 0.7rem 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
   .label { font-size: 0.8rem; color: var(--muted); }
   strong { font-size: 1.5rem; }
+  #points-delta { grid-column: 1 / -1; margin: 0; text-align: center; font-weight: 600; font-size: 0.9rem; }
+  #points-delta:empty { display: none; }
+  #points-delta.behind { color: var(--muted); }
 </style>
 
 <script>
@@ -24,9 +29,14 @@
 
   async function load() {
     const totals = await api<{ name: string; points: number }[]>('/api/chores/points');
-    const pointsFor = (name: string) => String(totals.find((total) => total.name === name)?.points ?? 0);
-    document.querySelector('#points-mine')!.textContent = pointsFor(me);
-    document.querySelector('#points-other')!.textContent = pointsFor(other);
+    const pointsFor = (name: string) => totals.find((total) => total.name === name)?.points ?? 0;
+    const [mine, theirs] = [pointsFor(me), pointsFor(other)];
+    document.querySelector('#points-mine')!.textContent = String(mine);
+    document.querySelector('#points-other')!.textContent = String(theirs);
+    const delta = document.querySelector<HTMLElement>('#points-delta')!;
+    const gap = Math.abs(mine - theirs);
+    delta.textContent = mine === theirs ? 'All tied' : mine > theirs ? `You're ahead by ${gap}` : `${other} is ahead by ${gap}`;
+    delta.className = mine < theirs ? 'behind' : '';
   }
 
   document.addEventListener('chores-changed', () => load().catch(() => {}));

@@ -42,5 +42,26 @@ export function dueText(chore: Chore, group: ChoreGroup): string {
   return group === 'overdue' ? `Was due ${date}` : `Due ${date}`;
 }
 
+/** A frequent chore (always on the menu; mirrors FrequentChore in server/src/frequent/mod.rs). */
+export interface FrequentChore {
+  id: number;
+  name: string;
+  points: number;
+  notes: string | null;
+  uses: number; // all-time taps; the menu is most used first
+  last_done_at: string | null;
+  last_done_by: string | null;
+  mace_week: number; // taps in the last 7 days
+  risa_week: number;
+  my_last_at: string | null; // my last tap: each person can do each one once an hour
+}
+
+/** When I can do this frequent chore again, or null if now. */
+export function againAt(chore: FrequentChore): Date | null {
+  if (!chore.my_last_at) return null;
+  const at = new Date(new Date(chore.my_last_at).getTime() + 3_600_000);
+  return at.getTime() > Date.now() ? at : null;
+}
+
 // Tells the list, the points and the reminders to refresh after any change.
 export const choresChanged = () => document.dispatchEvent(new Event('chores-changed'));

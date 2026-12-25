@@ -1,6 +1,8 @@
 ---
 // Form for adding a chore, and for editing one (the list's Edit button fills it in).
 // While editing, it also offers Delete (for a chore added by mistake).
+// Repeats → "Frequent" adds to the frequent chores menu instead (FrequentChores.astro),
+// which has no dates; its Edit button fills this form in too (an "edit-frequent" event).
 // Collapsed by default so the list stays in view.
 ---
 
@@ -18,6 +20,7 @@
         <option value="72">Every 3 days</option>
         <option value="336">Every 2 weeks</option>
         <option value="672">Every 4 weeks</option>
+        <option value="frequent">Frequent (no schedule)</option>
       </select>
     </label>
     <label class="wide" id="due-field"><span id="due-label">Due on</span> <input name="due_date" type="date" required /></label>
@@ -53,7 +56,7 @@
 
 <script>
   import { api } from '../lib/api';
-  import { choresChanged, dayKey, describeRepeat, type Chore } from '../lib/chores';
+  import { choresChanged, dayKey, describeRepeat, type Chore, type FrequentChore } from '../lib/chores';
 
   const panel = document.querySelector<HTMLDetailsElement>('#chore-form-panel')!;
   const form = document.querySelector<HTMLFormElement>('#chore-form')!;
@@ -63,21 +66,28 @@
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
   let editingId: number | null = null;
   let editingName = '';
+  let editingFrequent = false; // editing a frequent chore (a different endpoint)
+  const isFrequent = () => field('repeat').value === 'frequent';
 
   // Adding: the date is only asked for one-time chores (the server works out the rest).
   // Editing: the next due date can be changed for every type.
   function showFields() {
     const repeat = field('repeat').value;
-    const askDate = editingId !== null || repeat === 'once';
+    const askDate = repeat !== 'frequent' && (editingId !== null || repeat === 'once');
     document.querySelector<HTMLElement>('#due-field')!.hidden = !askDate;
     field('due_date').required = askDate;
     document.querySelector('#due-label')!.textContent = editingId !== null ? 'Next due' : 'Due on';
     document.querySelector<HTMLElement>('#weekday-field')!.hidden = repeat !== 'weekly';
   }
 
-  function setMode(chore: Chore | null) {
+  function setMode(chore: Pick<Chore, 'id' | 'chore_name'> | null, frequent = false) {
     editingId = chore?.id ?? null;
     editingName = chore?.chore_name ?? '';
+    editingFrequent = frequent;
+    // A frequent chore stays frequent, and a scheduled one can't become frequent.
+    const frequentOption = (field('repeat') as HTMLSelectElement).querySelector<HTMLOptionElement>('option[value="frequent"]')!;
+    (field('repeat') as HTMLSelectElement).disabled = frequent;
+    frequentOption.hidden = chore !== null && !frequent;
     form.classList.toggle('editing', chore !== null);
     document.querySelector('#chore-form-title')!.textContent = chore ? `Edit "${chore.chore_name}"` : 'Add a chore';
     document.querySelector('#chore-form-submit')!.textContent = chore ? 'Save changes' : 'Add chore';
@@ -89,6 +99,7 @@
   function resetToAdd() {
     setMode(null);
     form.reset();
+    (field('repeat') as HTMLSelectElement).disabled = false;
     field('due_date').value = dayKey(new Date(Date.now() + 2 * 86_400_000)); // the old app's default
     showFields();
   }
@@ -106,6 +117,18 @@
     if (![...repeat.options].some((option) => option.value === value)) repeat.add(new Option(describeRepeat(chore), value));
     repeat.value = value;
     field('weekday').value = String(chore.weekday ?? 0);
+    showFields();
+    panel.open = true;
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Called by a frequent chore's Edit button.
+  function startEditFrequent(chore: FrequentChore) {
+    setMode({ id: chore.id, chore_name: chore.name }, true);
+    field('chore_name').value = chore.name;
+    field('points').value = String(chore.points);
+    field('notes').value = chore.notes ?? '';
+    field('repeat').value = 'frequent';
     showFields();
     panel.open = true;
     panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -129,7 +152,11 @@
       ...repeatFields(fields),
     };
     try {
-      if (editingId !== null) {
+      if (editingFrequent || (editingId === null && isFrequent())) {
+        const frequent = { name: body.chore_name, points: body.points, notes: body.notes };
+        if (editingId !== null) await api(`/api/frequent-chores/${editingId}`, { method: 'PUT', body: frequent });
+        else await api('/api/frequent-chores', { method: 'POST', body: frequent });
+      } else if (editingId !== null) {
         await api(`/api/chores/${editingId}`, { method: 'PUT', body: { ...body, next_due: fields.get('due_date') } });
       } else {
         await api('/api/chores', { method: 'POST', body: { ...body, due_date: fields.get('due_date') } });
@@ -148,9 +175,9 @@
     panel.open = false;
   });
   deleteButton.addEventListener('click', async () => {
-    if (editingId === null || !confirm(`Delete "${editingName}"?`)) return;
+    if (editingId === null || !confirm(`Delete "${editingName}"?${editingFrequent ? ' Points already earned are kept.' : ''}`)) return;
     try {
-      await api(`/api/chores/${editingId}`, { method: 'DELETE' });
+      await api(editingFrequent ? `/api/frequent-chores/${editingId}` : `/api/chores/${editingId}`, { method: 'DELETE' });
       resetToAdd();
       panel.open = false;
       choresChanged();
@@ -159,5 +186,6 @@
     }
   });
   document.addEventListener('edit-chore', (event) => startEdit((event as CustomEvent<Chore>).detail));
+  document.addEventListener('edit-frequent', (event) => startEditFrequent((event as CustomEvent<FrequentChore>).detail));
   resetToAdd();
 </script>

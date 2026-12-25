@@ -14,7 +14,7 @@ The owner is a web developer learning Rust, with no previous native mobile exper
 - **Comment the why.** Each file starts with a comment saying what it's for.
 - **Never modify or drop the `folks`, `hangs`, `folks_at_hangs` or `facts` tables.** They belong to a retired app that will be recreated later; the data must be kept.
 - **Leave `api.js` alone.** It's a copy of the old Express server, kept for reference. Its fixes happen in the other project.
-- **Never change the Heroku app `lucas-mace-portfolio-v3`** (the portfolio site at www.lucasmace.com, which still serves the old app at /rm). It owns the JawsDB add-on that this app shares. Only touch `rm-app`.
+- **Never change the Heroku app `lucas-mace-portfolio-v3`** (the portfolio site at www.lucasmace.com; its old /rm app is no longer used). It owns the JawsDB add-on this app uses. Only touch `rm-app`.
 - **Never commit secrets:** `.env`, `household-release.jks`, `web/src-tauri/gen/android/keystore.properties`. All are git-ignored; check `git status` before committing.
 - **Database changes are new migration files**, never edits to existing ones (see Database).
 - Ask before writing test data to the real database: there is only one database, and it's the live one.
@@ -37,7 +37,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 
 - `main.rs` loads settings, connects to the database, **runs any new migrations on startup**, and starts the server.
 - `routes/mod.rs` maps URLs to handlers, one file per area. Any URL that isn't an API route is served from `web/dist` (the built website).
-- **Login:** `POST /api/login` checks the password and returns a JWT (valid one year) plus the person's name. The old Express server still stores plain-text passwords in `users.password`; on someone's first login here, the Rust server stores an argon2 hash in `users.password_hash` and uses only that from then on.
+- **Login:** `POST /api/login` checks the password against the argon2 hash in `users.password_hash` (`auth/password.rs`) and returns a JWT (valid one year) plus the person's name. The old plain-text column was dropped. **Settings → Account** (`components/AccountSettings.astro`, `routes/account.rs`) changes your email or password; both need the current password, and a wrong one is a 400 (a 401 would log the page out). Changing them doesn't log out other devices. A forgotten password still means writing a new argon2 hash to `password_hash` by hand.
 - **Auth on every other route:** handlers take an `AuthUser` argument (`auth/extractor.rs`). axum only calls the handler if the request has a valid `Authorization: Bearer <token>` header; otherwise it returns 401.
 - **Errors:** handlers return `Result<_, AppError>` (`error.rs`), which becomes a JSON `{ "error": "..." }` response. Internal error details are logged, never sent to the client.
 - **CORS** (`cors.rs`): allows `http://tauri.localhost`, where the app's pages come from during `tauri android dev`.
@@ -47,6 +47,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `GET /health`, `GET /health/db` | Server and database checks (no login) |
 | `POST /api/login` | `{email, password}` → `{token, name}` |
 | `GET /api/me` | Who the token belongs to |
+| `GET /api/account`, `PUT /api/account/email`, `PUT /api/account/password` | `{email, name}`; change `{email, current_password}`; change `{current_password, new_password}` (8 to 128 characters) |
 | `GET /api/shopping` | Unbought items, priority first |
 | `POST /api/shopping` | Add `{item_name, quantity?, notes?, priority?}`; `added_by` comes from the login |
 | `POST /api/shopping/got` | `{ids: [...]}` marks items bought; `got_by` comes from the login |
@@ -58,6 +59,10 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 | `PUT /api/chores/{id}` | Edit an unfinished chore: same fields as adding (`once` needs no `due_date`), plus `next_due` (`YYYY-MM-DD`) |
 | `DELETE /api/chores/{id}` | Delete an unfinished chore (added by mistake) |
 | `GET /api/chores/points` | All-time points per person |
+| `GET /api/frequent-chores`, `POST /api/frequent-chores` | The frequent chores menu, most used first: `[{id, name, points, notes, uses, last_done_at, last_done_by, mace_week, risa_week, my_last_at}]`; add `{name, points?, notes?}` |
+| `PUT`/`DELETE /api/frequent-chores/{id}` | Edit (new points count from the next tap) or remove from the menu (points earned are kept) |
+| `POST /api/frequent-chores/{id}/done`, `DELETE /api/frequent-done/{chore_id}` | Do it: points for whoever is logged in, at most once an hour each → `{chore_id, name, points}`; undo your own within 10 minutes |
+| `GET`/`PUT /api/settings` | The logged-in person's server-side settings: `{frequent_alerts}` |
 | `POST /api/location` | `{latitude, longitude, accuracy_m?}`; also deletes that person's reports older than 24 h |
 | `GET /api/locations` | Newest report per person |
 | `GET /api/events?after=<id>` | `{latest_id, events: [{id, message}]}`: what the *other* person did after event `id` (at most 20). Without `after`, only `latest_id` |
@@ -96,7 +101,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 **Astro**, built as static files (`npm run build` → `web/dist`). Data loads in the browser with `fetch`; there is no server-side rendering.
 
 - `layouts/Layout.astro`: page shell and styles (phone-first, automatic dark mode). Sends logged-out visitors to `/login` unless the page passes `requireAuth={false}`.
-- `pages/`: `index` (grid of buttons, `components/TileGrid.astro`; a tile with a `badge` id gets a count bubble, which the Bike shop and Repair queue tiles use for the repair queue, via `lib/bikes/queue-count.ts`), `shopping`, `chores`, `bikes/` (the bike shop, see below), `recipes/` (see below), `where` (location sharing), `settings` (notifications, bike reminders, and the Database section: `components/DatabaseSettings.astro`), `login`. `PageHeader` shows breadcrumbs ("Home ‹ Bike shop ‹ Repair queue"): pass `trail`, the pages between Home and this one; the last crumb follows the h1 if a page renames it.
+- `pages/`: `index` (grid of buttons, `components/TileGrid.astro`; a tile with a `badge` id gets a count bubble, which the Bike shop and Repair queue tiles use for the repair queue, via `lib/bikes/queue-count.ts`), `shopping`, `chores`, `bikes/` (the bike shop, see below), `recipes/` (see below), `where` (location sharing), `settings` (notifications, frequent chore alerts, bike reminders, Account (email and password), and the Database section: `components/DatabaseSettings.astro`), `login`. `PageHeader` shows breadcrumbs ("Home ‹ Bike shop ‹ Repair queue"): pass `trail`, the pages between Home and this one; the last crumb follows the h1 if a page renames it.
 - `lib/api.ts`: `fetch` wrapper that adds the token and turns errors into exceptions. A rejected saved token logs you out.
 - `lib/auth.ts`: token and name in `localStorage`.
 - `lib/tauri.ts`: `inTauri()` tells the app from a browser; `openExternal()` opens links outside the app.
@@ -115,6 +120,7 @@ A Rust web server using **axum** (routing), **sqlx** (MySQL, always with `?` pla
 - **Tests:** `cargo test -p server` runs `chores/schedule_tests.rs` (early/late finishes, daylight saving) and `chores/edit_tests.rs`. Add a test when changing the date maths.
 - **Old data:** the old app saved due dates as midnight *UTC*. Reading converts any due date at exactly 00:00:00 UTC to midnight at home on that date (`chores/row.rs`). It also used MySQL's zero date, read as NULL.
 - **Points** are set per chore by how annoying it is (default 10); a person's total is the sum over everything they've finished, all time. Redeeming points is planned but not built (nothing records spending yet).
+- **Frequent chores** (`server/src/frequent/`, `components/FrequentChores.astro`): a menu of things done too often to schedule (Dishes, Laundry), added in the chore form with Repeats → "Frequent". "Did it" saves an ordinary finished row in `chores` (with `frequent_id`) for whoever is logged in, so the points totals include it; the item stays. Each person can do each item once an hour (`tap.rs`, against double taps), and Undo appears for 30 seconds (the server allows 10 minutes). Each item shows when it was last done and by whom, and each person's count for the last 7 days; most used first. No reminders. Alerts ("Mace did Dishes (+5)") are on unless turned off, per person on Settings (`components/FrequentAlertSettings.astro`, stored in `user_settings`): events are marked `frequent`, and `GET /api/events` leaves them out for anyone who turned them off (no `user_settings` row = on).
 - Anyone can do any chore (no assignment). Tapping **Finished** asks "Done by: Me / <other person>", so you can tick off a chore the other person did and they get the points.
 - **Page:** points panel ("Your points" / the other person's), a collapsible form (`components/ChoreForm.astro`, for adding, and for editing when a chore's Edit button sends an `edit-chore` event; Delete is in the form while editing), then Overdue (on fire: `components/chore-fire.css`, calmer with "reduce motion"), Today and Upcoming. Grouping is by day at home, in `lib/chores.ts`.
 - **Reminders** (`lib/reminders.ts`): on the phone, for the next 7 mornings at 7am, one "Chores due today" and one "🔥 N overdue chores" notification, with fixed ids (2000+day, 3000+day) so each run replaces the last. They're rescheduled when the chores page loads or changes, when notifications are turned on, and on any page load if the last run was over 30 minutes ago. Both phones get them.
@@ -179,7 +185,7 @@ Tauri's notification plugin is in the app (since 0.1.1), so new notification fea
   1. The server records an event when someone adds a shopping item, marks items bought, adds a chore or finishes one (`events::record` in those handlers, `server/src/events/`). Recording is best effort: if it fails, the action still succeeds.
   2. The plugin's 15-minute background job asks `GET /api/events?after=<last seen>` and shows each event as a notification (`ActivityAlerts.kt`, `Notifier.kt`), with id 100000 + event id, in its own **Household activity** channel. A phone's first check only records where things stand, so it doesn't announce old history.
   3. They're switched on by `ensureActivityAlerts()` once notifications are allowed (Settings page, or any page load), and off by logging out.
-  - **They arrive up to ~15 minutes late,** like background location. Actions in the old /rm app don't create events.
+  - **They arrive up to ~15 minutes late,** like background location.
   - **To announce a new kind of action,** call `events::record(&state.pool, user.id, message).await` in its handler. That's server code only: no new APK.
 
 ### Background location plugin (`web/src-tauri/plugins/background-location/`)
@@ -200,19 +206,20 @@ Despite the name, it now runs both background tasks: location sharing and activi
 
 ## Database
 
-The JawsDB MySQL database is shared with the old Express app, which is still live. **Only make additive changes** (new tables, new nullable columns) unless the old app has been retired.
+The JawsDB MySQL database is used only by this app (the server, the website and the phone apps); the old Express app is retired, so schema changes no longer need to suit it. Its data formats are still in old rows (see Chores and `shopping_list`). The folks tables stay untouched.
 
 - Migrations live in `server/migrations/` as numbered `.sql` files. The server applies new ones on startup and records them in `_sqlx_migrations`. To change the schema, **add a new file** (e.g. `20270105120000_create_chores_v2.sql`); never edit one that has already run.
-- `users`: `email_address`, `password` (plain text, for the old app), `password_hash` (argon2), `display_name` (`ENUM('Risa','Mace')`). Account 1 is Mace, account 3 is Risa, and account 2 is an old test account with no `display_name`, so it can't log in here.
+- `users`: `email_address` (unique, ignoring case), `password_hash` (argon2), `display_name` (`ENUM('Risa','Mace')`). Account 1 is Mace, account 3 is Risa, and account 2 is an old test account with no `display_name`, so it can't log in here.
 - `shopping_list`: `added_by` and `got_by` are `ENUM('Risa','Mace')`. `date_complete` defaults to MySQL's "zero date" `0000-00-00 00:00:00`, which Rust's date types reject: don't select it without handling it (e.g. `NULLIF`).
 - `locations`: one row per report; only the last 24 hours per person are kept.
-- `events`: activity alerts (`user_id`, `message`, `created_at`); rows older than 7 days are deleted when new ones are added.
+- `events`: activity alerts (`user_id`, `message`, `frequent`, `created_at`); rows older than 7 days are deleted when new ones are added.
+- `frequent_chores` (unique `name`, `points`, `notes`, `added_by`); `chores.frequent_id` (nullable, set NULL if the item is deleted) links each tap to its item. `user_settings` (`user_id`, `frequent_alerts`): per-person settings the server acts on.
 - Bike shop: `bikes` (with `strava_bike_id`, `start_distance_m`, `start_distance_at`), `bike_rides` (imported rides, about 100 bytes each), `bike_tickets` (status ENUM `open`/`in_progress`/`done`, `needed_by` DATE), `bike_ticket_labor` (deleted with its ticket), `bike_tasks` (unique `name`), `bike_statuses` (`stage`, `position`, `builtin_stage` set on the three built-ins; tickets point to one with `status_id`).
 - Parts: `part_types` (unique `name`, `positioned`), `items` (unique `upc`, `type_id`), `parts` (stock rows: `item_id`, `part_condition` because `condition` is a reserved word; `owner` ENUM with `Communal`; `quantity` = free), `ticket_parts` (reservations; `position`; `installed_at` set at Done; deleted with the ticket) and `bike_parts` (installs: `position`, `installed_*`, `removed_*`, `removed_to` inventory/discarded; `removed_at` NULL = on the bike now).
 - `recipes`: `title`, `source`, `body` (cleaned HTML, TEXT), `added_by`, `created_at`, `updated_at`.
 - ENUM columns are selected with `CAST(col AS CHAR)` so they map to a Rust `String`.
 - **JawsDB's free plan is limited to 5 MB**, so avoid tables that grow without limit. Settings → Database shows the usage (`server/src/storage/`): it reads `information_schema` with `information_schema_stats_expiry = 0`, because MySQL 8 otherwise caches those numbers for a day. The folks app's tables are left out of the list (`FOLKS_TABLES`) but counted in the total. Every InnoDB table and index takes at least 16 KB, so most of the space is fixed cost per table.
-- **Cleanups** (`storage/cleanup.rs`, buttons on Settings): bought shopping items older than 30 days (the old app's undated ones count as old; this also removes them from the old /rm app's history), and rides from before their bike's starting distance (same rule as the distance sum; re-importing an old page brings them back). Each ends with `OPTIMIZE TABLE`, since deleting alone leaves the space inside the table. **Never** add a cleanup for finished chores (they are the points totals) or the folks tables.
+- **Cleanups** (`storage/cleanup.rs`, buttons on Settings): bought shopping items older than 30 days (the old app's undated ones count as old), and rides from before their bike's starting distance (same rule as the distance sum; re-importing an old page brings them back). Each ends with `OPTIMIZE TABLE`, since deleting alone leaves the space inside the table. **Never** add a cleanup for finished chores (they are the points totals) or the folks tables.
 
 ## Local development
 

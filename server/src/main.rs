@@ -7,6 +7,7 @@ mod cors;
 mod db;
 mod error;
 mod events;
+mod frequent;
 mod locations;
 mod parts;
 mod recipes;
@@ -18,6 +19,7 @@ mod routes;
 mod shopping;
 mod state;
 mod storage;
+mod user_settings;
 mod users;
 
 use state::AppState;

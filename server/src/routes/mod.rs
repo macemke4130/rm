@@ -1,4 +1,5 @@
 // Maps URLs to handler functions. Each handler lives in its own file.
+mod account;
 mod bike_distance;
 mod bike_labor;
 mod bike_labor_note;
@@ -11,6 +12,8 @@ mod bikes;
 mod chore_actions;
 mod chores;
 mod events;
+mod frequent;
+mod frequent_done;
 mod health;
 mod locations;
 mod login;
@@ -27,6 +30,7 @@ mod shopping_edit;
 mod storage;
 mod ticket_parts;
 mod upc;
+mod user_settings;
 mod web_files;
 
 use crate::{config::Config, cors, state::AppState};
@@ -46,6 +50,14 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/chores/points", get(chore_actions::totals))
         .route("/api/chores/{id}", delete(chores::delete).put(chore_actions::update))
         .route("/api/chores/{id}/done", post(chore_actions::done))
+        .route("/api/frequent-chores", get(frequent::list).post(frequent::add))
+        .route("/api/frequent-chores/{id}", put(frequent::update).delete(frequent::delete))
+        .route("/api/frequent-chores/{id}/done", post(frequent_done::done))
+        .route("/api/frequent-done/{id}", delete(frequent_done::undo))
+        .route("/api/account", get(account::get))
+        .route("/api/account/email", put(account::email))
+        .route("/api/account/password", put(account::change_password))
+        .route("/api/settings", get(user_settings::get).put(user_settings::put))
         .route("/api/events", get(events::list))
         .route("/api/bikes", get(bikes::list).post(bikes::add))
         .route("/api/bikes/{id}", put(bikes::update).delete(bikes::delete))

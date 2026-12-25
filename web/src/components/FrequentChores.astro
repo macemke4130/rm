@@ -1,0 +1,126 @@
+---
+// Frequent chores: an always-there menu of things done too often to schedule ("Dishes").
+// "Did it" gives whoever is logged in the points and the item stays; each person can do
+// each one once an hour (the button says when again). Right after, "Undo" takes it back.
+// Each item shows when it was last done and by whom, and each person's count for the last
+// 7 days. Most used first. Edit opens the chore form (ChoreForm.astro, an "edit-frequent" event).
+---
+
+<section id="frequent" hidden>
+  <h2>Frequent</h2>
+  <p id="frequent-undo" class="undo" role="status" hidden>
+    <span id="frequent-undo-text"></span>
+    <button type="button" id="frequent-undo-button" class="quiet">Undo</button>
+  </p>
+  <p id="frequent-error" class="error" role="alert"></p>
+  <ul id="frequent-list"></ul>
+</section>
+
+<style>
+  section { margin-bottom: 1.25rem; }
+  section[hidden], .undo[hidden], #frequent-error:empty { display: none; }
+  h2 { font-size: 1rem; margin: 0 0 0.5rem; color: var(--muted); }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  ul :global(li) { display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
+  ul :global(.text) { display: grid; gap: 0.15rem; min-width: 0; }
+  ul :global(.name) { font-weight: 600; }
+  ul :global(.points) { font-size: 0.8rem; font-weight: 700; color: var(--accent); }
+  ul :global(.meta) { font-size: 0.85rem; }
+  ul :global(.actions) { display: grid; justify-items: end; gap: 0.6rem; flex: none; }
+  ul :global(.edit) { font-size: 0.85rem; padding: 0.35rem 0.6rem; margin-right: -0.4rem; }
+  ul :global(.did) { padding: 0.5rem 0.8rem; }
+  ul :global(.did:disabled) { opacity: 0.6; }
+  .undo { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; padding: 0.5rem 0.8rem; border: 1px solid var(--accent); border-radius: 0.6rem; font-size: 0.9rem; }
+  .undo button { padding: 0.3rem 0.6rem; font-weight: 600; }
+  .error { margin: 0 0 0.5rem; }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+  import { getName, getToken } from '../lib/auth';
+  import { againAt, choresChanged, type FrequentChore } from '../lib/chores';
+  import { timeAgo } from '../lib/time';
+
+  const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const error = $<HTMLParagraphElement>('#frequent-error');
+  const undoBox = $<HTMLParagraphElement>('#frequent-undo');
+  const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+  let undoId: number | null = null;
+  let undoTimer = 0;
+
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') =>
+    Object.assign(document.createElement(tag), { className, textContent: text });
+
+  /** "Last done 2 days ago by Risa · Mace 3 · Risa 1 in the last 7 days" */
+  function meta(chore: FrequentChore) {
+    const last = chore.last_done_at ? `Last done ${timeAgo(chore.last_done_at)} by ${chore.last_done_by}` : 'Not done yet';
+    const counts = [['Mace', chore.mace_week], ['Risa', chore.risa_week]] as const;
+    const mineFirst = [...counts].sort(([a], [b]) => Number(b === getName()) - Number(a === getName()));
+    return `${last} · ${mineFirst.map(([name, count]) => `${name} ${count}`).join(' · ')} in the last 7 days`;
+  }
+
+  function row(chore: FrequentChore) {
+    const item = el('li');
+    const text = el('div', 'text');
+    text.append(el('span', 'points', `+${chore.points}`), el('span', 'name', chore.name), el('span', 'meta muted', meta(chore)));
+    if (chore.notes) text.append(el('span', 'meta muted', chore.notes));
+    const actions = el('div', 'actions');
+    const edit = el('button', 'edit quiet', 'Edit');
+    edit.type = 'button';
+    edit.addEventListener('click', () => document.dispatchEvent(new CustomEvent('edit-frequent', { detail: chore })));
+    const did = el('button', 'did', 'Did it');
+    did.type = 'button';
+    const again = againAt(chore);
+    if (again) {
+      did.disabled = true;
+      did.textContent = `Again at ${timeFormat.format(again)}`;
+    }
+    did.addEventListener('click', () => doIt(chore, did));
+    actions.append(edit, did);
+    item.append(text, actions);
+    return item;
+  }
+
+  async function doIt(chore: FrequentChore, button: HTMLButtonElement) {
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      const done = await api<{ chore_id: number; name: string; points: number }>(`/api/frequent-chores/${chore.id}/done`, { method: 'POST' });
+      showUndo(done.chore_id, `${done.name}: +${done.points} for you.`);
+      choresChanged(); // the points, and this list (via the event)
+    } catch (e) {
+      error.textContent = (e as Error).message;
+      button.disabled = false;
+    }
+  }
+
+  // Undo stays for 30 seconds (the server allows 10 minutes, for a slow connection).
+  function showUndo(choreId: number, text: string) {
+    undoId = choreId;
+    $('#frequent-undo-text').textContent = text;
+    undoBox.hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = window.setTimeout(() => ((undoBox.hidden = true), (undoId = null)), 30_000);
+  }
+
+  $('#frequent-undo-button').addEventListener('click', async () => {
+    if (undoId === null) return;
+    try {
+      await api(`/api/frequent-done/${undoId}`, { method: 'DELETE' });
+      undoBox.hidden = true;
+      undoId = null;
+      choresChanged();
+    } catch (e) {
+      error.textContent = (e as Error).message;
+    }
+  });
+
+  async function load() {
+    const chores = await api<FrequentChore[]>('/api/frequent-chores');
+    $('#frequent-list').replaceChildren(...chores.map(row));
+    $<HTMLElement>('#frequent').hidden = chores.length === 0;
+  }
+
+  document.addEventListener('chores-changed', () => load().catch((e) => (error.textContent = e.message)));
+  if (getToken()) load().catch((e) => (error.textContent = e.message));
+</script>

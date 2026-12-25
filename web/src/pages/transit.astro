@@ -1,0 +1,64 @@
+---
+// Transit (/transit/): the same live trains as the heads up display, for checking on a
+// phone or laptop. Service alerts are here (not on the display), folded away above the
+// station name with a count. Refreshes every 30 seconds while the page is showing; our
+// server caches Metro Transit for 30 seconds, so this adds no extra requests to them.
+import Layout from '../layouts/Layout.astro';
+import PageHeader from '../components/PageHeader.astro';
+---
+
+<Layout title="Transit">
+  <PageHeader title="Transit" />
+  <details id="alerts" hidden>
+    <summary id="alerts-summary">Service alerts</summary>
+    <ul id="alerts-list"></ul>
+  </details>
+  <h2>🚆 38th Street Station</h2>
+  <div id="trains" class="train-board"><p class="muted">Loading…</p></div>
+</Layout>
+
+<style>
+  h2 { font-size: 1.15rem; margin: 0 0 0.75rem; }
+  #alerts { margin-bottom: 1rem; padding: 0.6rem 0.8rem; border: 2px solid var(--danger); border-radius: 0.7rem; }
+  #alerts[hidden] { display: none; }
+  summary { cursor: pointer; font-weight: 700; color: var(--danger); }
+  #alerts-list { margin: 0.5rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; font-size: 0.9rem; }
+  #alerts-list :global(li) { padding-top: 0.4rem; border-top: 1px solid var(--line); }
+  #alerts-list :global(.closed) { color: var(--danger); font-weight: 700; }
+</style>
+
+<script>
+  import { getToken } from '../lib/auth';
+  import { drawAlerts, drawBoard, loadBoard, type Board } from '../lib/hud/trains';
+
+  const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  let board: Board | null = null;
+  let lastFetch = 0;
+
+  async function refresh() {
+    lastFetch = Date.now();
+    try {
+      board = await loadBoard();
+      drawBoard($('#trains'), board);
+      const count = drawAlerts($('#alerts-list'), board);
+      const closed = board.alerts.some((alert) => alert.stop_closed);
+      $('#alerts-summary').textContent = `${closed ? '⚠️ Stop closed · ' : ''}${count} service alert${count === 1 ? '' : 's'}`;
+      $<HTMLElement>('#alerts').hidden = count === 0;
+    } catch (e) {
+      $('#trains').replaceChildren(Object.assign(document.createElement('p'), { className: 'muted', textContent: (e as Error).message }));
+    }
+  }
+
+  // Every 10 s: fetch if 30 s have passed, otherwise just move the countdowns on.
+  function tick() {
+    if (document.hidden) return;
+    if (Date.now() - lastFetch >= 30_000) refresh();
+    else if (board) drawBoard($('#trains'), board);
+  }
+
+  if (getToken()) {
+    refresh();
+    setInterval(tick, 10_000);
+    document.addEventListener('visibilitychange', tick); // fresh numbers on coming back
+  }
+</script>

@@ -1,10 +1,12 @@
-// The heads up display's train board: departures each way from 38th Street Station
+// The train board, on the heads up display and the Transit page: departures each way
+// from 38th Street Station
 // (GET /api/hud/trains, which our server caches for 30 seconds). Countdowns are worked
 // out here from each departure's time, so they tick between fetches.
 // With a 12-minute walk (8 minutes running), each departure gets a cue:
 //   14+ min: "Leave by 8:30"   12–14: "Leave now"   8–12: "Run!"   under 8: "Too late"
 // Each direction shows the next 3 you can still make, after at most one you can't.
 import { api } from '../api';
+import './trains.css';
 
 export interface Departure {
   time: number; // seconds since 1970
@@ -53,7 +55,15 @@ function row(departure: Departure, now: number) {
   return item;
 }
 
-/** Draws the board into `box`, as of now. */
+/** Draws the service alerts into `box` (the Transit page; the display leaves them out).
+ *  Returns how many there are. */
+export function drawAlerts(box: HTMLElement, board: Board) {
+  box.replaceChildren(...board.alerts.map((alert) =>
+    el('li', alert.stop_closed ? 'closed' : '', alert.stop_closed ? `Stop closed: ${alert.text}` : alert.text)));
+  return board.alerts.length;
+}
+
+/** Draws the departures into `box`, as of now. */
 export function drawBoard(box: HTMLElement, board: Board) {
   const now = Date.now() / 1000;
   const columns = board.directions.map((direction) => {
@@ -67,14 +77,8 @@ export function drawBoard(box: HTMLElement, board: Board) {
     column.append(list.childElementCount ? list : el('p', 'muted', board.problem ?? 'No departures listed'));
     return column;
   });
-  const alerts = board.alerts.map((alert) => el('li', alert.stop_closed ? 'closed' : '', alert.stop_closed ? `Stop closed: ${alert.text}` : alert.text));
   const parts: HTMLElement[] = [el('div', 'directions')];
   parts[0].append(...columns);
-  if (alerts.length) {
-    const list = el('ul', 'alerts');
-    list.append(...alerts);
-    parts.push(list);
-  }
   if (board.stale) parts.push(el('p', 'muted small', "Couldn't reach Metro Transit just now; showing the last update."));
   box.replaceChildren(...parts);
 }

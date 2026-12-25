@@ -1,0 +1,11 @@
+/* The heads up display's weather tile (lib/hud/weather.ts). Sizes are in em: the page sets the base size. */
+.weather .now { display: flex; align-items: center; gap: 0.6em; }
+.weather .now .icon { font-size: 2.6em; line-height: 1; }
+.weather .temp { font-size: 3.2em; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.weather .facts { display: grid; gap: 0.15em; min-width: 0; }
+.weather .what { font-weight: 700; font-size: 1.15em; }
+.weather .strip { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.3em; margin-top: 0.8em; text-align: center; }
+.weather .cell { display: grid; gap: 0.1em; justify-items: center; font-variant-numeric: tabular-nums; }
+.weather .cell .icon { font-size: 1.5em; }
+.weather .rain { font-size: 0.8em; color: var(--muted); min-height: 1.2em; }
+.weather .stale { font-size: 0.8em; margin: 0.5em 0 0; }

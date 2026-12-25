@@ -1,0 +1,21 @@
+/* The train board (lib/hud/trains.ts), drawn inside a `.train-board` element. Sizes are
+   in em, so each page sets the board's base size: big on the heads up display, normal on
+   the Transit page. The two directions sit side by side, stacked on narrow screens. */
+.train-board .directions { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; }
+@media (max-width: 40rem) {
+  .train-board .directions { grid-template-columns: 1fr; }
+}
+.train-board h3 { margin: 0 0 0.3em; font-size: 1.3em; }
+.train-board ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4em; }
+.train-board .departure { display: flex; align-items: center; gap: 0.8em; padding: 0.4em 0; border-top: 1px solid var(--line); }
+.train-board .when { display: grid; min-width: 4.2em; font-variant-numeric: tabular-nums; }
+.train-board .minutes { font-size: 1.9em; font-weight: 800; line-height: 1.05; }
+.train-board .time { font-size: 0.8em; color: var(--muted); }
+.train-board .about { display: grid; gap: 0.1em; min-width: 0; }
+.train-board .cue { font-size: 1.15em; font-weight: 700; }
+.train-board .detail { font-size: 0.75em; color: var(--muted); }
+.train-board .go .cue { color: var(--accent); }
+.train-board .run .cue { color: var(--danger); }
+.train-board .late { opacity: 0.4; }
+.train-board .trouble { color: var(--danger); font-weight: 700; font-size: 0.85em; }
+.train-board .small { font-size: 0.75em; margin: 0.5em 0 0; }

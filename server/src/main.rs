@@ -23,6 +23,7 @@ mod storage;
 mod transit;
 mod user_settings;
 mod users;
+mod weather;
 
 use state::AppState;
 

@@ -1,9 +1,10 @@
 ---
 // Heads up display (/hud/): a full-screen, landscape kitchen screen (an iPad now, maybe a
 // Raspberry Pi later) showing the time, the chore score (neutral: either of us can be
-// logged in) and live trains from 38th Street Station (lib/hud/trains.ts). A grid, so
-// weather can join later. Keeps the screen awake. At night (11pm–6am) it dims and stops
-// asking for trains and points; it carries on by itself in the morning.
+// logged in), the weather for 55406 (lib/hud/weather.ts) and live trains from 38th Street
+// Station (lib/hud/trains.ts; service alerts are only on the Transit page). A grid, so more
+// tiles can join later. Keeps the screen awake. At night (11pm–6am) it dims and stops
+// asking for trains, weather and points; it carries on by itself in the morning.
 import Layout from '../layouts/Layout.astro';
 ---
 
@@ -14,6 +15,9 @@ import Layout from '../layouts/Layout.astro';
       <div id="clock-time" class="big"></div>
       <div id="clock-date" class="muted"></div>
     </section>
+    <section class="tile weather">
+      <div id="weather"><p class="muted">Loading…</p></div>
+    </section>
     <section class="tile score">
       <h2>Chore score</h2>
       <ul id="score"></ul>
@@ -21,43 +25,30 @@ import Layout from '../layouts/Layout.astro';
     </section>
     <section class="tile trains">
       <h2>🚆 38th Street Station</h2>
-      <div id="trains"><p class="muted">Loading…</p></div>
+      <div id="trains" class="train-board"><p class="muted">Loading…</p></div>
     </section>
   </div>
 </Layout>
 
 <style>
-  .hud { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 1rem; min-height: calc(100dvh - 2rem); position: relative; }
+  .hud { display: grid; grid-template-columns: 1fr 1.6fr 1fr; grid-template-rows: auto 1fr; gap: 1rem; min-height: calc(100dvh - 2rem); position: relative; }
   .home { position: absolute; top: -0.4rem; left: 0; font-size: 0.85rem; opacity: 0.5; text-decoration: none; z-index: 1; }
   .tile { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.25rem; min-width: 0; }
   .tile h2 { margin: 0 0 0.5rem; font-size: clamp(1rem, 1.8vw, 1.4rem); color: var(--muted); font-weight: 600; }
   .clock { display: grid; align-content: center; justify-items: start; padding-top: 1.4rem; }
-  .big { font-size: clamp(3rem, 9vw, 7rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big { font-size: clamp(2.5rem, 6.5vw, 5.5rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
   #clock-date { font-size: clamp(1rem, 2.2vw, 1.6rem); margin-top: 0.4rem; }
   #score { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: clamp(1.4rem, 3.2vw, 2.4rem); font-weight: 700; }
   #score :global(li) { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
   #score-lead { margin: 0.5rem 0 0; font-size: clamp(1rem, 2vw, 1.4rem); }
+  /* The weather's own styles are in lib/hud/weather.css. */
+  #weather { font-size: clamp(0.8rem, 1.35vw, 1.15rem); }
   .trains { grid-column: 1 / -1; }
-  #trains :global(.directions) { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
-  #trains :global(h3) { margin: 0 0 0.4rem; font-size: clamp(1.2rem, 2.4vw, 1.8rem); }
-  #trains :global(ol) { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-  #trains :global(.departure) { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
-  #trains :global(.when) { display: grid; min-width: 6.5em; font-variant-numeric: tabular-nums; }
-  #trains :global(.minutes) { font-size: clamp(1.6rem, 3.6vw, 2.8rem); font-weight: 800; line-height: 1.05; }
-  #trains :global(.time) { font-size: clamp(0.95rem, 1.6vw, 1.2rem); color: var(--muted); }
-  #trains :global(.about) { display: grid; gap: 0.15rem; min-width: 0; }
-  #trains :global(.cue) { font-size: clamp(1.1rem, 2.2vw, 1.6rem); font-weight: 700; }
-  #trains :global(.detail) { font-size: clamp(0.85rem, 1.4vw, 1.05rem); color: var(--muted); }
-  #trains :global(.go .cue) { color: var(--accent); }
-  #trains :global(.run .cue) { color: var(--danger); }
-  #trains :global(.late) { opacity: 0.4; }
-  #trains :global(.trouble), #trains :global(.alerts li) { color: var(--danger); font-weight: 700; }
-  #trains :global(.alerts) { margin: 1rem 0 0; padding: 0.6rem 0.9rem; list-style: none; display: grid; gap: 0.3rem; border: 2px solid var(--danger); border-radius: 0.7rem; font-size: clamp(0.85rem, 1.4vw, 1.05rem); }
-  #trains :global(.alerts .closed) { font-size: 1.2em; }
-  #trains :global(.small) { font-size: 0.85rem; margin: 0.5rem 0 0; }
+  /* The board's own styles are in lib/hud/trains.css; here it's just made big. */
+  #trains { font-size: clamp(1rem, 1.9vw, 1.5rem); }
   /* Night: dimmed, and the trains and score are paused. */
   :global(body.night) .hud { filter: brightness(0.35); }
-  :global(body.night) .trains, :global(body.night) .score { opacity: 0.4; }
+  :global(body.night) .trains, :global(body.night) .score, :global(body.night) .weather { opacity: 0.4; }
 </style>
 
 <script>
@@ -65,6 +56,7 @@ import Layout from '../layouts/Layout.astro';
   import { getToken } from '../lib/auth';
   import { keepScreenOn } from '../lib/wake-lock';
   import { drawBoard, loadBoard, type Board } from '../lib/hud/trains';
+  import { drawWeather, loadWeather } from '../lib/hud/weather';
 
   const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -72,6 +64,7 @@ import Layout from '../layouts/Layout.astro';
   let board: Board | null = null;
   let lastTrains = 0;
   let lastScore = 0;
+  let lastWeather = 0;
 
   /** 11pm to 6am, by this device's clock. */
   const isNight = (now = new Date()) => now.getHours() >= 23 || now.getHours() < 6;
@@ -82,6 +75,14 @@ import Layout from '../layouts/Layout.astro';
       drawBoard($('#trains'), board);
     } catch (e) {
       $('#trains').replaceChildren(Object.assign(document.createElement('p'), { className: 'muted', textContent: (e as Error).message }));
+    }
+  }
+
+  async function weather() {
+    try {
+      drawWeather($('#weather'), await loadWeather());
+    } catch (e) {
+      drawWeather($('#weather'), { problem: (e as Error).message });
     }
   }
 
@@ -98,7 +99,7 @@ import Layout from '../layouts/Layout.astro';
   }
 
   // One timer for everything: the clock every second; trains every 30 s and the score
-  // every 5 min, but only by day and while the screen is showing; countdowns every tick.
+  // every 5 min, the weather every 10 min (the server's cache), but only by day and while the screen is showing; countdowns every tick.
   function tick() {
     const now = new Date();
     $('#clock-time').textContent = time.format(now);
@@ -115,6 +116,10 @@ import Layout from '../layouts/Layout.astro';
     if (Date.now() - lastScore >= 300_000) {
       lastScore = Date.now();
       score().catch(() => {});
+    }
+    if (Date.now() - lastWeather >= 600_000) {
+      lastWeather = Date.now();
+      weather();
     }
   }
 

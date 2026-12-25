@@ -8,6 +8,7 @@ mod db;
 mod error;
 mod events;
 mod frequent;
+mod lead;
 mod locations;
 mod parts;
 mod recipes;

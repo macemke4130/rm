@@ -10,6 +10,8 @@ pub struct Tapped {
     pub chore_id: i32,
     pub name: String,
     pub points: i16,
+    /// Set by the route if this tap put them in the lead (crate::lead).
+    pub took_lead: Option<crate::lead::TookLead>,
 }
 
 pub enum TapError {
@@ -40,7 +42,7 @@ pub async fn tap(pool: &MySqlPool, id: i32, me: &str) -> Result<Tapped, TapError
         VALUES (?, ?, 0, ?, ?, ?, ?, ?)";
     let result = sqlx::query(sql).bind(&name).bind(points).bind(me).bind(me).bind(now).bind(now).bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
-    Ok(Tapped { chore_id: result.last_insert_id() as i32, name, points })
+    Ok(Tapped { chore_id: result.last_insert_id() as i32, name, points, took_lead: None })
 }
 
 /// Deletes one of my taps from the last 10 minutes. Returns it, or None if it isn't one.

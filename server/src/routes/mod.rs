@@ -22,6 +22,7 @@ mod me;
 mod part_types;
 mod item_stock;
 mod items;
+mod lead_message;
 mod parts;
 mod recipes;
 mod rides;
@@ -59,6 +60,7 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/account", get(account::get))
         .route("/api/account/email", put(account::email))
         .route("/api/account/password", put(account::change_password))
+        .route("/api/lead-alerts/{id}", post(lead_message::send))
         .route("/api/settings", get(user_settings::get).put(user_settings::put))
         .route("/api/events", get(events::list))
         .route("/api/bikes", get(bikes::list).post(bikes::add))

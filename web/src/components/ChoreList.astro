@@ -144,6 +144,7 @@
   import { choresChanged, describeRepeat, dueText, editOnTap, groupOf, type Chore } from "../lib/chores";
   import { scheduleChoreReminders } from "../lib/reminders";
   import { timeAgo } from "../lib/time";
+  import { celebrate, type TookLead } from "../lib/lead";
   import "./chore-fire.css";
 
   const status = document.querySelector<HTMLParagraphElement>("#chores-status")!;
@@ -187,7 +188,7 @@
   async function finish(chore: Chore, row: HTMLLIElement, doneBy: string) {
     row.querySelectorAll("button").forEach((button) => (button.disabled = true));
     try {
-      const result = await api<{ points: number }>(`/api/chores/${chore.id}/done`, {
+      const result = await api<{ points: number; took_lead: TookLead | null }>(`/api/chores/${chore.id}/done`, {
         method: "POST",
         body: { done_by: doneBy }, // api() turns this into JSON
       });
@@ -195,6 +196,7 @@
       const plus = Object.assign(document.createElement("span"), { className: "plus", textContent: text });
       row.append(plus);
       setTimeout(choresChanged, 900); // let the "+15" float away first
+      if (result.took_lead) celebrate(result.took_lead);
     } catch (e) {
       pendingError = (e as Error).message;
       choresChanged();

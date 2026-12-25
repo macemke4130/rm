@@ -41,12 +41,14 @@
   import { getName, getToken } from '../lib/auth';
   import { againAt, choresChanged, editOnTap, type FrequentChore } from '../lib/chores';
   import { timeAgo } from '../lib/time';
+  import { celebrate, closeCelebration, type TookLead } from '../lib/lead';
 
   const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const error = $<HTMLParagraphElement>('#frequent-error');
   const undoBox = $<HTMLParagraphElement>('#frequent-undo');
   const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
   let undoId: number | null = null;
+  let undoLeadEvent: number | null = null; // the lead alert that tap made, which Undo cancels
   let undoTimer = 0;
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') =>
@@ -90,8 +92,10 @@
     button.disabled = true;
     error.textContent = '';
     try {
-      const done = await api<{ chore_id: number; name: string; points: number }>(`/api/frequent-chores/${chore.id}/done`, { method: 'POST' });
+      const done = await api<{ chore_id: number; name: string; points: number; took_lead: TookLead | null }>(`/api/frequent-chores/${chore.id}/done`, { method: 'POST' });
       showUndo(done.chore_id, `${done.name}: +${done.points} for you.`);
+      undoLeadEvent = done.took_lead?.event_id ?? null;
+      if (done.took_lead) celebrate(done.took_lead, undo);
       choresChanged(); // the points, and this list (via the event)
     } catch (e) {
       error.textContent = (e as Error).message;
@@ -108,17 +112,21 @@
     undoTimer = window.setTimeout(() => ((undoBox.hidden = true), (undoId = null)), 30_000);
   }
 
-  $('#frequent-undo-button').addEventListener('click', async () => {
+  $('#frequent-undo-button').addEventListener('click', () => undo());
+
+  async function undo() {
     if (undoId === null) return;
     try {
-      await api(`/api/frequent-done/${undoId}`, { method: 'DELETE' });
+      const lead = undoLeadEvent ? `?lead_event=${undoLeadEvent}` : '';
+      await api(`/api/frequent-done/${undoId}${lead}`, { method: 'DELETE' });
+      closeCelebration();
       undoBox.hidden = true;
-      undoId = null;
+      undoId = undoLeadEvent = null;
       choresChanged();
     } catch (e) {
       error.textContent = (e as Error).message;
     }
-  });
+  }
 
   async function load() {
     const chores = await api<FrequentChore[]>('/api/frequent-chores');

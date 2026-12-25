@@ -11,6 +11,8 @@ pub struct Finished {
     pub chore_name: String,
     pub points: i16,
     pub next_due: Option<DateTime<Utc>>,
+    /// Set by the route if this put whoever finished it in the lead (crate::lead).
+    pub took_lead: Option<crate::lead::TookLead>,
 }
 
 /// Returns None if the chore doesn't exist or someone already finished it.
@@ -39,5 +41,5 @@ pub async fn finish(pool: &MySqlPool, id: i32, done_by: &str, tz: Tz) -> sqlx::R
     }
 
     tx.commit().await?;
-    Ok(Some(Finished { chore_name: chore.chore_name, points: chore.points, next_due }))
+    Ok(Some(Finished { chore_name: chore.chore_name, points: chore.points, next_due, took_lead: None }))
 }

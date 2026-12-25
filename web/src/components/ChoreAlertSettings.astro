@@ -1,0 +1,56 @@
+---
+// Settings → Chore alerts: two alerts about the other person, both on unless turned off.
+// - Frequent chores: "Mace did Dishes (+5)".
+// - Losing the lead: "You just lost the lead by 5 points." plus the new leader's message.
+// Saved on the server per person (GET/PUT /api/settings), because the phone's background
+// job gets its alerts from the server, which leaves these out for anyone who turned them off.
+---
+
+<section id="chore-alerts">
+  <h2>Chore alerts</h2>
+  <label><input type="checkbox" id="frequent-alerts-toggle" disabled /> Alert me when the other person does a frequent chore (like Dishes)</label>
+  <label><input type="checkbox" id="lead-alerts-toggle" disabled /> Alert me when the other person takes the lead in chore points</label>
+  <p id="chore-alerts-status" class="muted"></p>
+</section>
+
+<style>
+  section { margin-top: 1rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; display: grid; gap: 0.6rem; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  label { display: flex; gap: 0.6rem; align-items: flex-start; font-size: 0.95rem; }
+  input { width: 1.2rem; height: 1.2rem; flex: none; margin-top: 0.1rem; accent-color: var(--accent); }
+  p { margin: 0; font-size: 0.85rem; }
+  p:empty { display: none; }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+  import { getToken } from '../lib/auth';
+  import { inTauri } from '../lib/tauri';
+
+  const frequent = document.querySelector<HTMLInputElement>('#frequent-alerts-toggle')!;
+  const lead = document.querySelector<HTMLInputElement>('#lead-alerts-toggle')!;
+  const status = document.querySelector<HTMLParagraphElement>('#chore-alerts-status')!;
+  const note = () => (inTauri() ? '' : 'Alerts arrive in the RM app on your phone; these settings apply there.');
+
+  async function load() {
+    const settings = await api<{ frequent_alerts: boolean; lead_alerts: boolean }>('/api/settings');
+    frequent.checked = settings.frequent_alerts;
+    lead.checked = settings.lead_alerts;
+    frequent.disabled = lead.disabled = false;
+    status.textContent = note();
+  }
+
+  async function save(changed: HTMLInputElement) {
+    try {
+      await api('/api/settings', { method: 'PUT', body: { frequent_alerts: frequent.checked, lead_alerts: lead.checked } });
+      status.textContent = changed.checked ? 'On. They arrive with the other activity alerts, up to 15 minutes later.' : note();
+    } catch (e) {
+      changed.checked = !changed.checked;
+      status.textContent = (e as Error).message;
+    }
+  }
+
+  frequent.addEventListener('change', () => save(frequent));
+  lead.addEventListener('change', () => save(lead));
+  if (getToken()) load().catch((e) => (status.textContent = (e as Error).message));
+</script>

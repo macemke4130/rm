@@ -21,7 +21,7 @@ pub async fn done(
     if !matches!(done_by.as_str(), "Mace" | "Risa") {
         return Err(AppError::BadRequest("done_by must be Mace or Risa"));
     }
-    let finished = finish::finish(&state.pool, id, &done_by, state.timezone)
+    let mut finished = finish::finish(&state.pool, id, &done_by, state.timezone)
         .await?
         .ok_or(AppError::NotFound("Chore not found, or already finished"))?;
     // Only the other person sees alerts, so "you" means them.
@@ -32,6 +32,7 @@ pub async fn done(
         format!("{name} marked {chore} as done by you (+{points} for you)")
     };
     events::record(&state.pool, user.id, message).await;
+    finished.took_lead = crate::lead::check_logged(&state.pool, user.id, &user.name).await;
     Ok(Json(finished))
 }
 

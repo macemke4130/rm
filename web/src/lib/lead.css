@@ -1,0 +1,26 @@
+/* "You took the lead!" overlay (lib/lead.ts). The trophy pops in and confetti bursts out;
+   with "reduce motion" it just appears. */
+.lead-overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem; background: rgb(0 0 0 / 0.45); }
+.lead-card { position: relative; width: min(24rem, 100%); display: grid; gap: 0.6rem; padding: 1.4rem 1.1rem 1rem; text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.3); }
+.lead-card h2 { margin: 0; font-size: 1.4rem; }
+.lead-card p { margin: 0; }
+.lead-card .error:empty { display: none; }
+.lead-trophy { font-size: 3.5rem; line-height: 1; animation: lead-pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.lead-burst { position: absolute; top: 2.6rem; left: 50%; width: 0; height: 0; }
+.lead-burst span { position: absolute; font-size: 1.3rem; opacity: 0; transform: translate(-50%, -50%); animation: lead-burst 1.1s ease-out 0.25s forwards; }
+.lead-label { display: grid; gap: 0.35rem; text-align: left; font-size: 0.9rem; }
+.lead-buttons { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.lead-undo { margin-right: auto; }
+
+@keyframes lead-pop {
+  from { transform: scale(0.2) rotate(-20deg); opacity: 0; }
+  to { transform: scale(1) rotate(0); opacity: 1; }
+}
+@keyframes lead-burst {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--angle)) translateY(0) rotate(calc(-1 * var(--angle))); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--angle)) translateY(-5.5rem) rotate(calc(-1 * var(--angle))); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lead-trophy, .lead-burst span { animation: none; }
+  .lead-burst { display: none; }
+}

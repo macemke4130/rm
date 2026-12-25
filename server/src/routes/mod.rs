@@ -10,6 +10,7 @@ mod bike_ticket_actions;
 mod bike_tickets;
 mod bikes;
 mod chore_actions;
+mod chore_defer;
 mod chores;
 mod events;
 mod frequent;
@@ -50,6 +51,7 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/chores/points", get(chore_actions::totals))
         .route("/api/chores/{id}", delete(chores::delete).put(chore_actions::update))
         .route("/api/chores/{id}/done", post(chore_actions::done))
+        .route("/api/chores/{id}/defer", post(chore_defer::post))
         .route("/api/frequent-chores", get(frequent::list).post(frequent::add))
         .route("/api/frequent-chores/{id}", put(frequent::update).delete(frequent::delete))
         .route("/api/frequent-chores/{id}/done", post(frequent_done::done))

@@ -1,5 +1,5 @@
 // Database queries for the chores table.
-use super::row::{ChoreRow, SELECT_CHORE};
+use super::row::{ChoreRow, LAST_DONE, SELECT_CHORE};
 use super::Chore;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
@@ -7,7 +7,9 @@ use sqlx::{mysql::MySqlExecutor, MySqlPool};
 
 /// Chores nobody has finished yet, soonest first.
 pub async fn unfinished(pool: &MySqlPool, tz: Tz) -> sqlx::Result<Vec<Chore>> {
-    let sql = format!("{SELECT_CHORE} WHERE done_by IS NULL ORDER BY date_due IS NULL, date_due");
+    // LAST_DONE's columns go before SELECT_CHORE's "FROM chores".
+    let select = SELECT_CHORE.replace(" FROM chores", &format!("{LAST_DONE} FROM chores"));
+    let sql = format!("{select} WHERE done_by IS NULL ORDER BY date_due IS NULL, date_due");
     let rows: Vec<ChoreRow> = sqlx::query_as(&sql).fetch_all(pool).await?;
     Ok(rows.into_iter().map(|row| row.into_chore(tz)).collect())
 }

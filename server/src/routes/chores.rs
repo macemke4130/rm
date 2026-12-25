@@ -26,6 +26,8 @@ pub async fn add(
         repeat,
         date_due: Some(due),
         added_by: user.name.clone(),
+        last_done_by: None,
+        last_done_at: None,
     };
     let id = queries::insert(&state.pool, &chore, due, &user.name).await?;
     let message = format!("{} added a chore: {}", user.name, chore.chore_name);

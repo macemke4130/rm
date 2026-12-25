@@ -18,14 +18,14 @@
       <span class="badge"></span>
       <span class="name"></span>
       <span class="meta muted"></span>
+      <span class="last meta muted"></span>
       <span class="notes muted"></span>
     </div>
-    <!-- Edit sits above Finished with a clear gap, so reaching for one doesn't hit the other. -->
+    <!-- Tapping anywhere else on the card opens it in the form for editing. -->
     <div class="actions">
-      <button class="edit quiet">Edit</button>
-      <button class="finish">Finished</button>
+      <button class="finish">Done</button>
     </div>
-    <!-- Shown instead of .actions after tapping Finished: who gets the points? -->
+    <!-- Shown instead of .actions after tapping Done: who gets the points? -->
     <div class="done-by" hidden>
       <span class="muted">Done by</span>
       <button class="by-me">Me</button>
@@ -55,6 +55,7 @@
     gap: 0.5rem;
   }
   ul :global(li) {
+    cursor: pointer;
     position: relative;
     overflow: hidden;
     display: flex;
@@ -79,6 +80,7 @@
   ul :global(.notes) {
     font-size: 0.85rem;
   }
+  ul :global(.last:empty),
   ul :global(.notes:empty) {
     display: none;
   }
@@ -97,11 +99,6 @@
   }
   ul :global(.finish) {
     padding: 0.5rem 0.8rem;
-  }
-  ul :global(.edit) {
-    font-size: 0.85rem;
-    padding: 0.35rem 0.6rem;
-    margin-right: -0.4rem;
   }
   ul :global(.done-by) {
     display: flex;
@@ -144,8 +141,9 @@
 <script>
   import { api } from "../lib/api";
   import { getName } from "../lib/auth";
-  import { choresChanged, describeRepeat, dueText, groupOf, type Chore } from "../lib/chores";
+  import { choresChanged, describeRepeat, dueText, editOnTap, groupOf, type Chore } from "../lib/chores";
   import { scheduleChoreReminders } from "../lib/reminders";
+  import { timeAgo } from "../lib/time";
   import "./chore-fire.css";
 
   const status = document.querySelector<HTMLParagraphElement>("#chores-status")!;
@@ -162,20 +160,24 @@
     row.querySelector(".name")!.textContent = chore.chore_name;
     row.querySelector(".meta")!.textContent = `${describeRepeat(chore)} · ${dueText(chore, group)}`;
     row.querySelector(".notes")!.textContent = chore.notes ?? "";
+    // Repeating chores: who did it last time ("Last done 3 days ago by Risa").
+    if (chore.kind !== "once" && chore.last_done_by) {
+      const when = chore.last_done_at ? ` ${timeAgo(chore.last_done_at)}` : "";
+      row.querySelector(".last")!.textContent = `Last done${when} by ${chore.last_done_by}`;
+    }
     row.querySelector(".badge")!.textContent = `${chore.points} pts`;
     row.querySelector(".by-other")!.textContent = other;
     row.querySelector(".finish")!.addEventListener("click", () => askWho(row, true));
     row.querySelector(".cancel")!.addEventListener("click", () => askWho(row, false));
     row.querySelector(".by-me")!.addEventListener("click", () => finish(chore, row, me));
     row.querySelector(".by-other")!.addEventListener("click", () => finish(chore, row, other));
-    // The form (ChoreForm.astro) listens for this and fills itself in.
-    row.querySelector(".edit")!.addEventListener("click", () => {
-      document.dispatchEvent(new CustomEvent("edit-chore", { detail: chore }));
-    });
+    // Tapping the card (not its buttons) edits it: the form (ChoreForm.astro) listens for
+    // this and fills itself in.
+    editOnTap(row, () => document.dispatchEvent(new CustomEvent("edit-chore", { detail: chore })));
     return row;
   }
 
-  // Tapping Finished swaps the row's buttons for "Done by: Me / <other> / Cancel".
+  // Tapping Done swaps the row's buttons for "Done by: Me / <other> / Cancel".
   function askWho(row: HTMLLIElement, asking: boolean) {
     row.querySelector<HTMLElement>(".actions")!.hidden = asking;
     row.querySelector<HTMLElement>(".done-by")!.hidden = !asking;

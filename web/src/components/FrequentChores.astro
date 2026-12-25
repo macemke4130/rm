@@ -1,9 +1,10 @@
 ---
 // Frequent chores: an always-there menu of things done too often to schedule ("Dishes").
-// "Did it" gives whoever is logged in the points and the item stays; each person can do
+// "Done" gives whoever is logged in the points and the item stays; each person can do
 // each one once an hour (the button says when again). Right after, "Undo" takes it back.
 // Each item shows when it was last done and by whom, and each person's count for the last
-// 7 days. Most used first. Edit opens the chore form (ChoreForm.astro, an "edit-frequent" event).
+// 7 days. Most used first. Tapping a card (not its button) opens it in the chore form
+// (ChoreForm.astro, an "edit-frequent" event).
 ---
 
 <section id="frequent" hidden>
@@ -20,15 +21,15 @@
   section { margin-bottom: 1.25rem; }
   section[hidden], .undo[hidden], #frequent-error:empty { display: none; }
   h2 { font-size: 1rem; margin: 0 0 0.5rem; color: var(--muted); }
-  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-  ul :global(li) { display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; }
-  ul :global(.text) { display: grid; gap: 0.15rem; min-width: 0; }
+  /* Two columns of cards; each card stacks the title, a full-width Done button, then the details. */
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  ul :global(li) { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.7rem; cursor: pointer; }
+  ul :global(.text) { display: grid; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
   ul :global(.name) { font-weight: 600; }
   ul :global(.points) { font-size: 0.8rem; font-weight: 700; color: var(--accent); }
-  ul :global(.meta) { font-size: 0.85rem; }
-  ul :global(.actions) { display: grid; justify-items: end; gap: 0.6rem; flex: none; }
-  ul :global(.edit) { font-size: 0.85rem; padding: 0.35rem 0.6rem; margin-right: -0.4rem; }
-  ul :global(.did) { padding: 0.5rem 0.8rem; }
+  ul :global(.meta) { font-size: 0.8rem; }
+  ul :global(.actions) { display: grid; }
+  ul :global(.did) { width: 100%; padding: 0.5rem 0.6rem; }
   ul :global(.did:disabled) { opacity: 0.6; }
   .undo { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; padding: 0.5rem 0.8rem; border: 1px solid var(--accent); border-radius: 0.6rem; font-size: 0.9rem; }
   .undo button { padding: 0.3rem 0.6rem; font-weight: 600; }
@@ -38,7 +39,7 @@
 <script>
   import { api } from '../lib/api';
   import { getName, getToken } from '../lib/auth';
-  import { againAt, choresChanged, type FrequentChore } from '../lib/chores';
+  import { againAt, choresChanged, editOnTap, type FrequentChore } from '../lib/chores';
   import { timeAgo } from '../lib/time';
 
   const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -51,24 +52,27 @@
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') =>
     Object.assign(document.createElement(tag), { className, textContent: text });
 
-  /** "Last done 2 days ago by Risa · Mace 3 · Risa 1 in the last 7 days" */
-  function meta(chore: FrequentChore) {
-    const last = chore.last_done_at ? `Last done ${timeAgo(chore.last_done_at)} by ${chore.last_done_by}` : 'Not done yet';
+  /** "Last done 2 days ago by Risa" */
+  const lastDone = (chore: FrequentChore) =>
+    chore.last_done_at ? `Last done ${timeAgo(chore.last_done_at)} by ${chore.last_done_by}` : 'Not done yet';
+
+  /** "Mace 3 · Risa 1 in the last 7 days" (mine first) */
+  function recap(chore: FrequentChore) {
     const counts = [['Mace', chore.mace_week], ['Risa', chore.risa_week]] as const;
     const mineFirst = [...counts].sort(([a], [b]) => Number(b === getName()) - Number(a === getName()));
-    return `${last} · ${mineFirst.map(([name, count]) => `${name} ${count}`).join(' · ')} in the last 7 days`;
+    return `${mineFirst.map(([name, count]) => `${name} ${count}`).join(' · ')} in the last 7 days`;
   }
 
   function row(chore: FrequentChore) {
     const item = el('li');
-    const text = el('div', 'text');
-    text.append(el('span', 'points', `+${chore.points}`), el('span', 'name', chore.name), el('span', 'meta muted', meta(chore)));
-    if (chore.notes) text.append(el('span', 'meta muted', chore.notes));
+    // Points and name, then Done, then the details.
+    const title = el('div', 'text');
+    title.append(el('span', 'points', `${chore.points} pts`), el('span', 'name', chore.name));
+    const details = el('div', 'text');
+    details.append(el('span', 'meta muted', lastDone(chore)), el('span', 'meta muted', recap(chore)));
+    if (chore.notes) details.append(el('span', 'meta muted', chore.notes));
     const actions = el('div', 'actions');
-    const edit = el('button', 'edit quiet', 'Edit');
-    edit.type = 'button';
-    edit.addEventListener('click', () => document.dispatchEvent(new CustomEvent('edit-frequent', { detail: chore })));
-    const did = el('button', 'did', 'Did it');
+    const did = el('button', 'did', 'Done');
     did.type = 'button';
     const again = againAt(chore);
     if (again) {
@@ -76,8 +80,9 @@
       did.textContent = `Again at ${timeFormat.format(again)}`;
     }
     did.addEventListener('click', () => doIt(chore, did));
-    actions.append(edit, did);
-    item.append(text, actions);
+    actions.append(did);
+    item.append(title, actions, details);
+    editOnTap(item, () => document.dispatchEvent(new CustomEvent('edit-frequent', { detail: chore })));
     return item;
   }
 

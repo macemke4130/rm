@@ -1,6 +1,7 @@
 // Chores. Each database row is one occurrence of a chore; finishing a recurring
 // chore creates the next occurrence (finish.rs). Types here, SQL in queries.rs,
 // due-date maths in schedule.rs, new-chore input in new_chore.rs, rows in row.rs.
+pub mod defer;
 pub mod edit;
 pub mod finish;
 pub mod new_chore;
@@ -58,4 +59,8 @@ pub struct Chore {
     pub repeat: Repeat,
     pub date_due: Option<DateTime<Utc>>,
     pub added_by: String,
+    /// Who finished the previous occurrence (the latest finished row with the same name
+    /// and repeat), and when. Only filled in for the list (queries::unfinished).
+    pub last_done_by: Option<String>,
+    pub last_done_at: Option<DateTime<Utc>>,
 }

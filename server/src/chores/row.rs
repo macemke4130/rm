@@ -19,7 +19,23 @@ pub struct ChoreRow {
     repeats_day_of_week: Option<i16>,
     added_by: String,
     date_due: Option<DateTime<Utc>>,
+    // Only selected by the list (LAST_DONE); other queries leave them out.
+    #[sqlx(default)]
+    last_done_by: Option<String>,
+    #[sqlx(default)]
+    last_done_at: Option<DateTime<Utc>>,
 }
+
+/// Extra columns for the list: the previous occurrence's finisher and time. Occurrences
+/// aren't linked, so it's the latest finished row with the same name and repeat (renaming
+/// a chore starts afresh). Frequent chore taps repeat "once", so they never match.
+pub const LAST_DONE: &str = ",
+    (SELECT CAST(d.done_by AS CHAR) FROM chores d WHERE d.done_by IS NOT NULL AND d.chore_name = chores.chore_name
+        AND d.repeats_every_hours <=> chores.repeats_every_hours AND d.repeats_day_of_week <=> chores.repeats_day_of_week
+        ORDER BY d.date_complete DESC, d.id DESC LIMIT 1) AS last_done_by,
+    (SELECT IF(d.date_complete < '1971-01-01', NULL, d.date_complete) FROM chores d WHERE d.done_by IS NOT NULL AND d.chore_name = chores.chore_name
+        AND d.repeats_every_hours <=> chores.repeats_every_hours AND d.repeats_day_of_week <=> chores.repeats_day_of_week
+        ORDER BY d.date_complete DESC, d.id DESC LIMIT 1) AS last_done_at";
 
 impl ChoreRow {
     pub fn into_chore(self, tz: Tz) -> Chore {
@@ -31,6 +47,8 @@ impl ChoreRow {
             points: self.points,
             date_due: self.date_due.map(|due| fix_old_date(due, tz)),
             added_by: self.added_by,
+            last_done_by: self.last_done_by,
+            last_done_at: self.last_done_at,
         }
     }
 }

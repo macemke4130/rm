@@ -1,4 +1,5 @@
-// Keeps the screen on while a recipe is open, so it doesn't lock with floury hands.
+// Keeps the screen on: while a recipe is open (no locking with floury hands), and on the
+// kitchen heads up display.
 // Uses the browser's Screen Wake Lock. Android releases the lock whenever the page
 // is hidden (switching apps, locking the phone), so ask again when it's shown.
 // Where it isn't supported, the screen just sleeps as usual.

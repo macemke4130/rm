@@ -16,6 +16,7 @@ mod events;
 mod frequent;
 mod frequent_done;
 mod health;
+mod hud;
 mod locations;
 mod login;
 mod me;
@@ -61,6 +62,7 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/account/email", put(account::email))
         .route("/api/account/password", put(account::change_password))
         .route("/api/lead-alerts/{id}", post(lead_message::send))
+        .route("/api/hud/trains", get(hud::trains))
         .route("/api/settings", get(user_settings::get).put(user_settings::put))
         .route("/api/events", get(events::list))
         .route("/api/bikes", get(bikes::list).post(bikes::add))

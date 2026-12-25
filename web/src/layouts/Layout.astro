@@ -2,12 +2,14 @@
 // Shared page shell: <head>, base styles, centred column sized for phones.
 // Every page needs a login unless it passes requireAuth={false} (the login page).
 // noZoom turns off pinch and double-tap zoom, for pages with their own text size control.
+// wide drops the phone-sized column, for the full-screen heads up display.
 interface Props {
   title: string;
   requireAuth?: boolean;
   noZoom?: boolean;
+  wide?: boolean;
 }
-const { title, requireAuth = true, noZoom = false } = Astro.props;
+const { title, requireAuth = true, noZoom = false, wide = false } = Astro.props;
 const viewport = noZoom
   ? 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no'
   : 'width=device-width, initial-scale=1';
@@ -20,7 +22,7 @@ const viewport = noZoom
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
   </head>
-  <body data-require-auth={String(requireAuth)} class:list={{ "no-zoom": noZoom }}>
+  <body data-require-auth={String(requireAuth)} class:list={{ "no-zoom": noZoom, wide }}>
     <main>
       <slot />
     </main>
@@ -83,6 +85,10 @@ const viewport = noZoom
     max-width: 34rem;
     margin: 0 auto;
     padding: 1.25rem 1rem 4rem;
+  }
+  body.wide main {
+    max-width: none;
+    padding: 1rem 1.25rem;
   }
   /* Stops double-tap zoom too, which some browsers allow even with user-scalable=no. */
   body.no-zoom {

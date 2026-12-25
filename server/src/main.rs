@@ -20,6 +20,7 @@ mod routes;
 mod shopping;
 mod state;
 mod storage;
+mod transit;
 mod user_settings;
 mod users;
 

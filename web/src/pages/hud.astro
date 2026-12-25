@@ -1,0 +1,126 @@
+---
+// Heads up display (/hud/): a full-screen, landscape kitchen screen (an iPad now, maybe a
+// Raspberry Pi later) showing the time, the chore score (neutral: either of us can be
+// logged in) and live trains from 38th Street Station (lib/hud/trains.ts). A grid, so
+// weather can join later. Keeps the screen awake. At night (11pm–6am) it dims and stops
+// asking for trains and points; it carries on by itself in the morning.
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Heads up display" wide noZoom>
+  <div class="hud" id="hud">
+    <a href="/" class="home">‹ Home</a>
+    <section class="tile clock">
+      <div id="clock-time" class="big"></div>
+      <div id="clock-date" class="muted"></div>
+    </section>
+    <section class="tile score">
+      <h2>Chore score</h2>
+      <ul id="score"></ul>
+      <p id="score-lead" class="muted"></p>
+    </section>
+    <section class="tile trains">
+      <h2>🚆 38th Street Station</h2>
+      <div id="trains"><p class="muted">Loading…</p></div>
+    </section>
+  </div>
+</Layout>
+
+<style>
+  .hud { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 1rem; min-height: calc(100dvh - 2rem); position: relative; }
+  .home { position: absolute; top: -0.4rem; left: 0; font-size: 0.85rem; opacity: 0.5; text-decoration: none; z-index: 1; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.25rem; min-width: 0; }
+  .tile h2 { margin: 0 0 0.5rem; font-size: clamp(1rem, 1.8vw, 1.4rem); color: var(--muted); font-weight: 600; }
+  .clock { display: grid; align-content: center; justify-items: start; padding-top: 1.4rem; }
+  .big { font-size: clamp(3rem, 9vw, 7rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  #clock-date { font-size: clamp(1rem, 2.2vw, 1.6rem); margin-top: 0.4rem; }
+  #score { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: clamp(1.4rem, 3.2vw, 2.4rem); font-weight: 700; }
+  #score :global(li) { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+  #score-lead { margin: 0.5rem 0 0; font-size: clamp(1rem, 2vw, 1.4rem); }
+  .trains { grid-column: 1 / -1; }
+  #trains :global(.directions) { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  #trains :global(h3) { margin: 0 0 0.4rem; font-size: clamp(1.2rem, 2.4vw, 1.8rem); }
+  #trains :global(ol) { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  #trains :global(.departure) { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+  #trains :global(.when) { display: grid; min-width: 6.5em; font-variant-numeric: tabular-nums; }
+  #trains :global(.minutes) { font-size: clamp(1.6rem, 3.6vw, 2.8rem); font-weight: 800; line-height: 1.05; }
+  #trains :global(.time) { font-size: clamp(0.95rem, 1.6vw, 1.2rem); color: var(--muted); }
+  #trains :global(.about) { display: grid; gap: 0.15rem; min-width: 0; }
+  #trains :global(.cue) { font-size: clamp(1.1rem, 2.2vw, 1.6rem); font-weight: 700; }
+  #trains :global(.detail) { font-size: clamp(0.85rem, 1.4vw, 1.05rem); color: var(--muted); }
+  #trains :global(.go .cue) { color: var(--accent); }
+  #trains :global(.run .cue) { color: var(--danger); }
+  #trains :global(.late) { opacity: 0.4; }
+  #trains :global(.trouble), #trains :global(.alerts li) { color: var(--danger); font-weight: 700; }
+  #trains :global(.alerts) { margin: 1rem 0 0; padding: 0.6rem 0.9rem; list-style: none; display: grid; gap: 0.3rem; border: 2px solid var(--danger); border-radius: 0.7rem; font-size: clamp(0.85rem, 1.4vw, 1.05rem); }
+  #trains :global(.alerts .closed) { font-size: 1.2em; }
+  #trains :global(.small) { font-size: 0.85rem; margin: 0.5rem 0 0; }
+  /* Night: dimmed, and the trains and score are paused. */
+  :global(body.night) .hud { filter: brightness(0.35); }
+  :global(body.night) .trains, :global(body.night) .score { opacity: 0.4; }
+</style>
+
+<script>
+  import { api } from '../lib/api';
+  import { getToken } from '../lib/auth';
+  import { keepScreenOn } from '../lib/wake-lock';
+  import { drawBoard, loadBoard, type Board } from '../lib/hud/trains';
+
+  const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+  const date = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  let board: Board | null = null;
+  let lastTrains = 0;
+  let lastScore = 0;
+
+  /** 11pm to 6am, by this device's clock. */
+  const isNight = (now = new Date()) => now.getHours() >= 23 || now.getHours() < 6;
+
+  async function trains() {
+    try {
+      board = await loadBoard();
+      drawBoard($('#trains'), board);
+    } catch (e) {
+      $('#trains').replaceChildren(Object.assign(document.createElement('p'), { className: 'muted', textContent: (e as Error).message }));
+    }
+  }
+
+  // Neutral wording: names in a fixed order, then who leads.
+  async function score() {
+    const totals = await api<{ name: string; points: number }[]>('/api/chores/points');
+    $('#score').replaceChildren(...totals.map((total) => {
+      const item = document.createElement('li');
+      item.append(Object.assign(document.createElement('span'), { textContent: total.name }), Object.assign(document.createElement('span'), { textContent: String(total.points) }));
+      return item;
+    }));
+    const [a, b] = totals;
+    $('#score-lead').textContent = !a || !b ? '' : a.points === b.points ? 'All tied' : `${a.points > b.points ? a.name : b.name} leads by ${Math.abs(a.points - b.points)}`;
+  }
+
+  // One timer for everything: the clock every second; trains every 30 s and the score
+  // every 5 min, but only by day and while the screen is showing; countdowns every tick.
+  function tick() {
+    const now = new Date();
+    $('#clock-time').textContent = time.format(now);
+    $('#clock-date').textContent = date.format(now);
+    const night = isNight(now);
+    document.body.classList.toggle('night', night);
+    if (night || document.hidden) return;
+    if (Date.now() - lastTrains >= 30_000) {
+      lastTrains = Date.now();
+      trains();
+    } else if (board && now.getSeconds() % 10 === 0) {
+      drawBoard($('#trains'), board); // countdowns move on between fetches
+    }
+    if (Date.now() - lastScore >= 300_000) {
+      lastScore = Date.now();
+      score().catch(() => {});
+    }
+  }
+
+  if (getToken()) {
+    keepScreenOn();
+    tick();
+    setInterval(tick, 1000);
+  }
+</script>

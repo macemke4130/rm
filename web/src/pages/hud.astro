@@ -1,16 +1,16 @@
 ---
 // Heads up display (/hud/): a full-screen, landscape kitchen screen (an iPad now, maybe a
-// Raspberry Pi later) showing the time, the chore score (neutral: either of us can be
-// logged in), the weather for 55406 (lib/hud/weather.ts) and live trains from 38th Street
-// Station (lib/hud/trains.ts; service alerts are only on the Transit page). A grid, so more
-// tiles can join later. Keeps the screen awake. At night (11pm–6am) it dims and stops
-// asking for trains, weather and points; it carries on by itself in the morning.
+// Raspberry Pi later) showing the time, the weather for 55406 (lib/hud/weather.ts), a score
+// table (chore points, and miles ridden on our bikes in the last 365 days; neutral: either
+// of us can be logged in), the next few chores (lib/hud/chores.ts) and live trains from
+// 38th Street Station (lib/hud/trains.ts; service alerts are only on the Transit page).
+// Keeps the screen awake. At night (11pm–6am) it dims and stops asking the server for
+// anything; it carries on by itself in the morning.
 import Layout from '../layouts/Layout.astro';
 ---
 
 <Layout title="Heads up display" wide noZoom>
   <div class="hud" id="hud">
-    <a href="/" class="home">‹ Home</a>
     <section class="tile clock">
       <div id="clock-time" class="big"></div>
       <div id="clock-date" class="muted"></div>
@@ -19,36 +19,67 @@ import Layout from '../layouts/Layout.astro';
       <div id="weather"><p class="muted">Loading…</p></div>
     </section>
     <section class="tile score">
-      <h2>Chore score</h2>
-      <ul id="score"></ul>
-      <p id="score-lead" class="muted"></p>
+      <h2>🏆 Scores</h2>
+      <table id="score">
+        <thead><tr><th></th><th scope="col">Chores</th><th scope="col">Miles 365</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Risa</th><td data-name="Risa" data-row="chores"></td><td data-name="Risa" data-row="miles"></td></tr>
+          <tr><th scope="row">Mace</th><td data-name="Mace" data-row="chores"></td><td data-name="Mace" data-row="miles"></td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="tile chores">
+      <div class="tile-head">
+        <h2>🧹 Chores</h2>
+        <a href="/chores/" class="more">All chores ›</a>
+      </div>
+      <div id="chores"><p class="muted">Loading…</p></div>
     </section>
     <section class="tile trains">
-      <h2>🚆 38th Street Station</h2>
+      <div class="tile-head">
+        <h2>🚆 38th Street Station</h2>
+        <a href="/transit/" class="more">See more trains ›</a>
+      </div>
       <div id="trains" class="train-board"><p class="muted">Loading…</p></div>
     </section>
   </div>
 </Layout>
 
 <style>
-  .hud { display: grid; grid-template-columns: 1fr 1.6fr 1fr; grid-template-rows: auto 1fr; gap: 1rem; min-height: calc(100dvh - 2rem); position: relative; }
-  .home { position: absolute; top: -0.4rem; left: 0; font-size: 0.85rem; opacity: 0.5; text-decoration: none; z-index: 1; }
+  /* The full-screen display uses the whole height: no top and bottom padding on the page. */
+  :global(body) { padding-block: 0; }
+  .hud { display: grid; grid-template-columns: 1fr 1.3fr 1.3fr; grid-template-rows: auto auto 1fr;
+    grid-template-areas: "clock weather weather" "clock score next" "trains trains trains"; gap: 1rem; min-height: calc(100dvh - 2rem); position: relative; }
   .tile { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.25rem; min-width: 0; }
   .tile h2 { margin: 0 0 0.5rem; font-size: clamp(1rem, 1.8vw, 1.4rem); color: var(--muted); font-weight: 600; }
-  .clock { display: grid; align-content: center; justify-items: start; padding-top: 1.4rem; }
+  .clock { grid-area: clock; display: grid; align-content: center; justify-items: start; }
   .big { font-size: clamp(2.5rem, 6.5vw, 5.5rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
   #clock-date { font-size: clamp(1rem, 2.2vw, 1.6rem); margin-top: 0.4rem; }
-  #score { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: clamp(1.4rem, 3.2vw, 2.4rem); font-weight: 700; }
-  #score :global(li) { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
-  #score-lead { margin: 0.5rem 0 0; font-size: clamp(1rem, 2vw, 1.4rem); }
+  .weather { grid-area: weather; padding-block: 0.6rem; }
+  .score { grid-area: score; }
+  #score { width: 100%; border-collapse: collapse; font-size: clamp(1.1rem, 2.4vw, 2rem); font-variant-numeric: tabular-nums; }
+  #score th, #score td { padding: 0.25em 0.4em; text-align: right; }
+  #score thead th { color: var(--muted); font-weight: 600; font-size: 0.8em; }
+  #score tbody th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.8em; }
+  #score td { font-weight: 800; }
+  #score tbody tr + tr { border-top: 1px solid var(--line); }
+  /* The leader's number, in the trains' "Leave now" green, with the gap after it. */
+  #score td { white-space: nowrap; }
+  #score td.ahead { color: var(--accent); }
+  #score :global(.gap) { display: block; font-size: 0.6em; font-weight: 700; line-height: 1.1; }
   /* The weather's own styles are in lib/hud/weather.css. */
-  #weather { font-size: clamp(0.8rem, 1.35vw, 1.15rem); }
-  .trains { grid-column: 1 / -1; }
+  /* One line: now on the left, the next hours filling the rest. */
+  #weather { font-size: clamp(0.8rem, 1.35vw, 1.15rem); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.3rem 2em; }
+  .chores { grid-area: next; }
+  #chores { font-size: clamp(0.9rem, 1.6vw, 1.3rem); }
+  .trains { grid-area: trains; }
+  .tile-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .more { font-size: clamp(0.8rem, 1.2vw, 1rem); padding: 0.3em 0.8em; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: var(--muted); white-space: nowrap; }
   /* The board's own styles are in lib/hud/trains.css; here it's just made big. */
   #trains { font-size: clamp(1rem, 1.9vw, 1.5rem); }
   /* Night: dimmed, and the trains and score are paused. */
   :global(body.night) .hud { filter: brightness(0.35); }
-  :global(body.night) .trains, :global(body.night) .score, :global(body.night) .weather { opacity: 0.4; }
+  :global(body.night) .trains, :global(body.night) .score, :global(body.night) .weather, :global(body.night) .chores { opacity: 0.4; }
 </style>
 
 <script>
@@ -57,11 +88,15 @@ import Layout from '../layouts/Layout.astro';
   import { keepScreenOn } from '../lib/wake-lock';
   import { drawBoard, loadBoard, type Board } from '../lib/hud/trains';
   import { drawWeather, loadWeather } from '../lib/hud/weather';
+  import { miles } from '../lib/bikes/types';
+  import { drawChores, loadChores } from '../lib/hud/chores';
 
   const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
   const date = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   let board: Board | null = null;
+  /** Just the next three trains each way you can still make (the Transit page also shows one just missed). */
+  const HUD_TRAINS = { count: 3, missed: false };
   let lastTrains = 0;
   let lastScore = 0;
   let lastWeather = 0;
@@ -72,7 +107,7 @@ import Layout from '../layouts/Layout.astro';
   async function trains() {
     try {
       board = await loadBoard();
-      drawBoard($('#trains'), board);
+      drawBoard($('#trains'), board, HUD_TRAINS);
     } catch (e) {
       $('#trains').replaceChildren(Object.assign(document.createElement('p'), { className: 'muted', textContent: (e as Error).message }));
     }
@@ -86,20 +121,38 @@ import Layout from '../layouts/Layout.astro';
     }
   }
 
-  // Neutral wording: names in a fixed order, then who leads.
+  // The score table: chore points and miles ridden in the last 365 days (by bike owner).
+  const cell = (row: string, name: string) => document.querySelector<HTMLElement>(`#score td[data-row="${row}"][data-name="${name}"]`);
+  async function chores() {
+    drawChores($('#chores'), await loadChores());
+  }
+
   async function score() {
-    const totals = await api<{ name: string; points: number }[]>('/api/chores/points');
-    $('#score').replaceChildren(...totals.map((total) => {
-      const item = document.createElement('li');
-      item.append(Object.assign(document.createElement('span'), { textContent: total.name }), Object.assign(document.createElement('span'), { textContent: String(total.points) }));
-      return item;
-    }));
-    const [a, b] = totals;
-    $('#score-lead').textContent = !a || !b ? '' : a.points === b.points ? 'All tied' : `${a.points > b.points ? a.name : b.name} leads by ${Math.abs(a.points - b.points)}`;
+    const [points, rides] = await Promise.all([
+      api<{ name: string; points: number }[]>('/api/chores/points'),
+      api<{ name: string; distance_m: number }[]>('/api/rides/last-year'),
+    ]);
+    const mi = (m: number) => miles(m).replace(' mi', '');
+    fill('chores', points.map((p) => [p.name, p.points]), String);
+    fill('miles', rides.map((r) => [r.name, r.distance_m]), mi);
+  }
+
+  /** One column: each person's number; the leader's in green with "+gap" on the line below (a tie: neither). */
+  function fill(row: string, totals: [string, number][], show: (value: number) => string) {
+    const top = Math.max(...totals.map(([, value]) => value));
+    const others = totals.filter(([, value]) => value < top);
+    for (const [name, value] of totals) {
+      const td = cell(row, name);
+      if (!td) continue;
+      const ahead = others.length > 0 && value === top;
+      td.classList.toggle('ahead', ahead);
+      td.replaceChildren(show(value));
+      if (ahead) td.append(Object.assign(document.createElement('span'), { className: 'gap', textContent: `+${show(top - Math.max(...others.map(([, v]) => v)))}` }));
+    }
   }
 
   // One timer for everything: the clock every second; trains every 30 s and the score
-  // every 5 min, the weather every 10 min (the server's cache), but only by day and while the screen is showing; countdowns every tick.
+  // every 5 min (and the chores), the weather every 10 min (the server's cache), but only by day and while the screen is showing; countdowns every tick.
   function tick() {
     const now = new Date();
     $('#clock-time').textContent = time.format(now);
@@ -111,11 +164,12 @@ import Layout from '../layouts/Layout.astro';
       lastTrains = Date.now();
       trains();
     } else if (board && now.getSeconds() % 10 === 0) {
-      drawBoard($('#trains'), board); // countdowns move on between fetches
+      drawBoard($('#trains'), board, HUD_TRAINS); // countdowns move on between fetches
     }
     if (Date.now() - lastScore >= 300_000) {
       lastScore = Date.now();
       score().catch(() => {});
+      chores().catch(() => {});
     }
     if (Date.now() - lastWeather >= 600_000) {
       lastWeather = Date.now();

@@ -1,12 +1,12 @@
 // The heads up display's weather tile: loads GET /api/hud/weather (Open-Meteo, cached by
-// our server for 10 minutes) and draws it: now, then hour by hour for the next 8 hours.
+// our server for 10 minutes) and draws it: now (with today's sunrise and sunset), then every 2 hours for the next 16 hours.
 // Weather codes are WMO codes (https://open-meteo.com/en/docs, "WMO Weather interpretation codes").
 import { api } from '../api';
 import './weather.css';
 
 type Current = { temp: number; feels_like: number; code: number; is_day: boolean; wind_mph: number };
 type Hour = { time: string; temp: number; code: number; rain_chance: number | null };
-type Day = { date: string; high: number; low: number; code: number; rain_chance: number | null };
+type Day = { date: string; high: number; low: number; code: number; rain_chance: number | null; sunrise: string | null; sunset: string | null };
 export type Weather = { current: Current; hours: Hour[]; days: Day[]; stale: boolean } | { problem: string };
 
 export const loadWeather = () => api<Weather>('/api/hud/weather');
@@ -30,22 +30,28 @@ const el = (tag: string, className: string, text = '') => Object.assign(document
 const rain = (chance: number | null) => (chance && chance >= 20 ? el('span', 'rain', `💧${chance}%`) : el('span', 'rain'));
 // Times from the server are home time without a zone ("2026-12-25T18:00"): read them as local.
 const hourLabel = new Intl.DateTimeFormat(undefined, { hour: 'numeric' });
+const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export function drawWeather(box: HTMLElement, weather: Weather) {
   if ('problem' in weather) return box.replaceChildren(el('p', 'muted', weather.problem));
   const { current: now, hours, days } = weather;
   const today = days[0];
   const head = el('div', 'now');
-  head.append(el('span', 'icon', emoji(now.code, now.is_day)), el('span', 'temp', deg(now.temp)));
+  // The temperature with "Feels 17°" under it.
+  const temp = el('div', 'temp-box');
+  temp.append(el('span', 'temp', deg(now.temp)), el('span', 'muted feels nowrap', `Feels ${deg(now.feels_like)}`));
+  head.append(temp); // no icon here: the words say it, and it left the hours too little room
   const facts = el('div', 'facts');
-  facts.append(el('div', 'what', words(now.code)), el('div', 'muted', `Feels ${deg(now.feels_like)} · Wind ${Math.round(now.wind_mph)} mph`));
+  facts.append(el('div', 'what', words(now.code)), el('div', 'muted', `Wind ${Math.round(now.wind_mph)} mph`));
   if (today) facts.append(el('div', 'muted', `High ${deg(today.high)} · Low ${deg(today.low)}`));
+  if (today?.sunrise) facts.append(el('div', 'muted nowrap', `Sunrise ${clock.format(new Date(today.sunrise))}`));
+  if (today?.sunset) facts.append(el('div', 'muted nowrap', `Sunset ${clock.format(new Date(today.sunset))}`));
   head.append(facts);
-  // The first hour is the current one, already shown above.
+  // Every 2nd hour from 2 hours ahead (the first is the current hour, shown above): 8 columns.
   const strip = el('div', 'strip');
-  hours.slice(1, 9).forEach((hour) => {
+  hours.filter((_, i) => i > 0 && i % 2 === 0).slice(0, 8).forEach((hour) => {
     const cell = el('div', 'cell');
-    cell.append(el('span', 'muted', hourLabel.format(new Date(hour.time))), el('span', 'icon', emoji(hour.code)), el('span', '', deg(hour.temp)), rain(hour.rain_chance));
+    cell.append(el('span', 'muted nowrap', hourLabel.format(new Date(hour.time))), el('span', 'icon', emoji(hour.code)), el('span', '', deg(hour.temp)), rain(hour.rain_chance));
     strip.append(cell);
   });
   box.replaceChildren(head, strip);

@@ -9,11 +9,14 @@ use sqlx::MySqlPool;
 /// date have the "zero date", which counts as older than anything, so they go too.
 const OLD_SHOPPING: &str = "FROM shopping_list WHERE got_by IS NOT NULL AND date_complete < NOW() - INTERVAL 30 DAY";
 
-/// Rides from before a bike's starting distance was set: the same rule as the distance
-/// sum in bikes/queries.rs, so these rides never count. Unlinked rides are kept (the
-/// Import page still needs them to ask which bike they are).
+/// Rides from before a bike's starting distance was set (the same rule as the distance sum
+/// in bikes/queries.rs, so they never count towards it) that are also over 365 days old,
+/// because the heads up display's miles count every ride of the last year
+/// (rides::queries::last_year_by_owner). Unlinked rides are kept (the Import page still
+/// needs them to ask which bike they are).
 const OLD_RIDES: &str = "FROM bike_rides r JOIN bikes b ON b.strava_bike_id = r.strava_bike_id
-    WHERE b.start_distance_at IS NOT NULL AND r.started_at <= b.start_distance_at";
+    WHERE b.start_distance_at IS NOT NULL AND r.started_at <= b.start_distance_at
+    AND r.started_at < NOW() - INTERVAL 365 DAY";
 
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

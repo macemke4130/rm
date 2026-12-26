@@ -4,7 +4,8 @@
 // out here from each departure's time, so they tick between fetches.
 // With a 12-minute walk (8 minutes running), each departure gets a cue:
 //   14+ min: "Leave by 8:30"   12–14: "Leave now"   8–12: "Run!"   under 8: "Too late"
-// Each direction shows the next 3 you can still make, after at most one you can't.
+// Each direction shows the next 3 you can still make, after at most one you can't; the
+// heads up display passes { count: 3, missed: false } for just the next three you can make.
 import { api } from '../api';
 import './trains.css';
 
@@ -64,14 +65,14 @@ export function drawAlerts(box: HTMLElement, board: Board) {
 }
 
 /** Draws the departures into `box`, as of now. */
-export function drawBoard(box: HTMLElement, board: Board) {
+export function drawBoard(box: HTMLElement, board: Board, { count = 3, missed: showMissed = true } = {}) {
   const now = Date.now() / 1000;
   const columns = board.directions.map((direction) => {
     const column = el('section', 'direction');
     column.append(el('h3', '', direction.label));
     const upcoming = direction.departures.filter((departure) => departure.time > now);
-    const missed = upcoming.filter((departure) => departure.time - now < RUN * 60).slice(-1);
-    const catchable = upcoming.filter((departure) => departure.time - now >= RUN * 60).slice(0, 3);
+    const missed = upcoming.filter((departure) => departure.time - now < RUN * 60).slice(-1).filter(() => showMissed);
+    const catchable = upcoming.filter((departure) => departure.time - now >= RUN * 60).slice(0, count);
     const list = el('ol');
     list.append(...[...missed, ...catchable].map((departure) => row(departure, now)));
     column.append(list.childElementCount ? list : el('p', 'muted', board.problem ?? 'No departures listed'));

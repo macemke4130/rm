@@ -17,7 +17,7 @@ const LONGITUDE: f64 = -93.2214;
 #[derive(Serialize)]
 pub struct Weather {
     pub current: Current,
-    /// The next 12 hours.
+    /// 17 hours, starting with the current one.
     pub hours: Vec<Hour>,
     /// Today and tomorrow.
     pub days: Vec<Day>,
@@ -49,4 +49,6 @@ pub struct Day {
     pub low: f64,
     pub code: i32,
     pub rain_chance: Option<i32>,
+    pub sunrise: Option<String>, // "2026-12-25T07:50", at home
+    pub sunset: Option<String>,
 }

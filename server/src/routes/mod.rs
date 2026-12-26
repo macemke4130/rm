@@ -73,6 +73,7 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/api/bikes/{id}/rides", get(bike_distance::rides))
         .route("/api/rides/import", post(rides::import))
         .route("/api/rides/unlinked", get(rides::unlinked))
+        .route("/api/rides/last-year", get(rides::last_year))
         .route("/api/bikes/{id}/parts", get(bike_parts::list).post(bike_parts::add))
         .route("/api/bike-parts/{id}/remove", post(bike_parts::remove))
         .route("/api/parts", get(parts::list))

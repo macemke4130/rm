@@ -1,4 +1,5 @@
-// Importing rides from pasted Strava data, and listing Strava bikes not linked yet.
+// Importing rides from pasted Strava data, listing Strava bikes not linked yet, and each
+// person's distance over the last year (for the heads up display).
 use crate::rides::parse::{self, Pages};
 use crate::rides::{queries, UnlinkedBike};
 use crate::{auth::AuthUser, error::AppError, state::AppState};
@@ -34,4 +35,10 @@ pub async fn import(State(state): State<AppState>, user: AuthUser, Json(paste): 
 // GET /api/rides/unlinked
 pub async fn unlinked(State(state): State<AppState>, _user: AuthUser) -> Result<Json<Vec<UnlinkedBike>>, AppError> {
     Ok(Json(queries::unlinked(&state.pool).await?))
+}
+
+/// GET /api/rides/last-year: [{name, distance_m}] for Mace and Risa, by bike owner.
+pub async fn last_year(State(state): State<AppState>, _user: AuthUser) -> Result<Json<Value>, AppError> {
+    let totals = queries::last_year_by_owner(&state.pool).await?;
+    Ok(Json(totals.into_iter().map(|(name, distance_m)| serde_json::json!({ "name": name, "distance_m": distance_m })).collect()))
 }

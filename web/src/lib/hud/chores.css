@@ -1,0 +1,10 @@
+/* The heads up display's chores tile (lib/hud/chores.ts). Sizes are in em: the page sets the base size. */
+.hud-chores { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2em; }
+.hud-chores li { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; padding: 0.15em 0; }
+.hud-chores li + li { border-top: 1px solid var(--line); }
+.hud-chores .name { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-chores .when { color: var(--muted); font-size: 0.85em; white-space: nowrap; }
+.hud-chores .overdue .name::before { content: '🔥 '; }
+.hud-chores .overdue .when { color: #e8590c; font-weight: 700; }
+.hud-chores .today .when { color: var(--text); font-weight: 700; }
+.more-chores { margin: 0.3em 0 0; font-size: 0.85em; }

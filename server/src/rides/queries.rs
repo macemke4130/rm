@@ -38,3 +38,14 @@ pub async fn for_bike(pool: &MySqlPool, bike_id: i32) -> sqlx::Result<Vec<Ride>>
         WHERE b.id = ? ORDER BY r.started_at DESC LIMIT 30";
     sqlx::query_as(sql).bind(bike_id).fetch_all(pool).await
 }
+
+/// Distance each person rode in the last 365 days, by who owns the bike (Mace, then Risa).
+/// Only rides on bikes linked to one of ours count; a person with no rides gets 0.
+pub async fn last_year_by_owner(pool: &MySqlPool) -> sqlx::Result<Vec<(String, i64)>> {
+    let sql = "SELECT p.name, CAST(COALESCE(SUM(r.distance_m), 0) AS SIGNED)
+        FROM (SELECT 'Mace' AS name UNION ALL SELECT 'Risa') p
+        LEFT JOIN bikes b ON CAST(b.owner AS CHAR) = p.name
+        LEFT JOIN bike_rides r ON r.strava_bike_id = b.strava_bike_id AND r.started_at >= NOW() - INTERVAL 365 DAY
+        GROUP BY p.name ORDER BY p.name";
+    sqlx::query_as(sql).fetch_all(pool).await
+}
